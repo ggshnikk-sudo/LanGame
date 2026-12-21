@@ -1,0 +1,99 @@
+package game
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+
+	"langame/internal/i18n"
+	"langame/internal/protocol"
+)
+
+type Info struct {
+	ID      string
+	MinPlayers int
+	MaxPlayers int
+	NameEN  string
+	NameRU  string
+	RulesEN string
+	RulesRU string
+}
+
+func (i Info) Name(lang i18n.Lang) string {
+	if lang == i18n.RU && i.NameRU != "" {
+		return i.NameRU
+	}
+	return i.NameEN
+}
+
+func (i Info) Rules(lang i18n.Lang) string {
+	if lang == i18n.RU && i.RulesRU != "" {
+		return i.RulesRU
+	}
+	return i.RulesEN
+}
+
+type Match interface {
+	HandleMove(playerID, move string) error
+	View(playerID string, lang i18n.Lang) protocol.GameState
+	ActivePlayer() string
+	IsOver() bool
+}
+
+type Game interface {
+	Info() Info
+	NewMatch(playerIDs []string, names map[string]string) (Match, error)
+}
+
+type Registry struct {
+	mu    sync.RWMutex
+	games map[string]Game
+	order []string
+}
+
+func NewRegistry() *Registry {
+	return &Registry{games: map[string]Game{}}
+}
+
+func (r *Registry) Register(g Game) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id := g.Info().ID
+	if _, exists := r.games[id]; !exists {
+		r.order = append(r.order, id)
+	}
+	r.games[id] = g
+}
+
+func (r *Registry) Get(id string) (Game, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	g, ok := r.games[id]
+	return g, ok
+}
+
+func (r *Registry) List() []Game {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]Game, 0, len(r.order))
+	for _, id := range r.order {
+		out = append(out, r.games[id])
+	}
+	return out
+}
+
+func (r *Registry) IDs() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := append([]string{}, r.order...)
+	sort.Strings(out)
+	return out
+}
+
+func ValidatePlayerCount(g Game, n int) error {
+	info := g.Info()
+	if n < info.MinPlayers || n > info.MaxPlayers {
+		return fmt.Errorf("player count %d not in range %d-%d", n, info.MinPlayers, info.MaxPlayers)
+	}
+	return nil
+}

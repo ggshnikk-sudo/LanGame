@@ -1,0 +1,639 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"langame/internal/game"
+	"langame/internal/i18n"
+	"langame/internal/netx"
+	"langame/internal/protocol"
+)
+
+type screen int
+
+const (
+	screenMenu screen = iota
+	screenSettings
+	screenRules
+	screenRulesDetail
+	screenHostSetup
+	screenJoinSetup
+	screenLobbyHost
+	screenLobbyJoin
+	screenInGame
+)
+
+type netMsg protocol.Envelope
+type netClosed struct{}
+type errMsg struct{ err error }
+
+type Model struct {
+	lang     i18n.Lang
+	name     string
+	port     string
+	address  string
+	screen   screen
+	cursor   int
+	menu     []i18n.Key
+	reg      *game.Registry
+	games    []game.Game
+	selectedGame int
+	rulesGame int
+
+	server *netx.Server
+	client *netx.Client
+
+	playerID string
+	lobby    protocol.LobbyState
+	state    protocol.GameState
+	status   string
+	input    string
+
+	width  int
+	height int
+}
+
+func New(reg *game.Registry) Model {
+	games := reg.List()
+	return Model{
+		lang:   i18n.EN,
+		name:   "Player",
+		port:   "7777",
+		address: "127.0.0.1:7777",
+		screen: screenMenu,
+		menu:   []i18n.Key{i18n.MenuHost, i18n.MenuJoin, i18n.MenuRules, i18n.MenuSettings, i18n.MenuQuit},
+		reg:    reg,
+		games:  games,
+	}
+}
+
+func (m Model) Init() tea.Cmd { return nil }
+
+func listenNet(ch <-chan protocol.Envelope, done <-chan struct{}) tea.Cmd {
+	return func() tea.Msg {
+		select {
+		case env, ok := <-ch:
+			if !ok {
+				return netClosed{}
+			}
+			return netMsg(env)
+		case <-done:
+			return netClosed{}
+		}
+	}
+}
+
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
+	case errMsg:
+		m.status = msg.err.Error()
+		return m, nil
+	case netClosed:
+		m.status = i18n.T(m.lang, i18n.Disconnected)
+		m.client = nil
+		m.server = nil
+		m.screen = screenMenu
+		m.cursor = 0
+		return m, nil
+	case netMsg:
+		return m.handleNet(protocol.Envelope(msg))
+	case tea.KeyMsg:
+		return m.handleKey(msg)
+	}
+	return m, nil
+}
+
+func (m Model) handleNet(env protocol.Envelope) (tea.Model, tea.Cmd) {
+	switch env.Type {
+	case protocol.MsgWelcome:
+		w, err := protocol.DecodeData[protocol.Welcome](env)
+		if err == nil {
+			m.playerID = w.PlayerID
+		}
+	case protocol.MsgLobby:
+		l, err := protocol.DecodeData[protocol.LobbyState](env)
+		if err == nil {
+			m.lobby = l
+			if m.playerID == l.HostID {
+				m.screen = screenLobbyHost
+			} else {
+				m.screen = screenLobbyJoin
+			}
+			m.syncSelectedGame()
+		}
+	case protocol.MsgState:
+		st, err := protocol.DecodeData[protocol.GameState](env)
+		if err == nil {
+			m.state = st
+			m.screen = screenInGame
+			m.input = ""
+			m.status = ""
+		}
+	case protocol.MsgError:
+		e, err := protocol.DecodeData[protocol.ErrorMsg](env)
+		if err == nil {
+			m.status = e.Message
+		}
+	}
+	if m.client != nil {
+		return m, listenNet(m.client.In, m.client.Done)
+	}
+	return m, nil
+}
+
+func (m *Model) syncSelectedGame() {
+	for i, g := range m.games {
+		if g.Info().ID == m.lobby.GameID {
+			m.selectedGame = i
+			return
+		}
+	}
+}
+
+func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	key := msg.String()
+	if key == "ctrl+c" {
+		m.closeNet()
+		return m, tea.Quit
+	}
+
+	switch m.screen {
+	case screenMenu:
+		return m.updateMenu(key)
+	case screenSettings:
+		return m.updateSettings(key)
+	case screenRules:
+		return m.updateRules(key)
+	case screenRulesDetail:
+		return m.updateRulesDetail(key)
+	case screenHostSetup:
+		return m.updateHostSetup(key)
+	case screenJoinSetup:
+		return m.updateJoinSetup(key)
+	case screenLobbyHost:
+		return m.updateLobbyHost(key)
+	case screenLobbyJoin:
+		return m.updateLobbyJoin(key)
+	case screenInGame:
+		return m.updateGame(key)
+	}
+	return m, nil
+}
+
+func (m Model) updateMenu(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "up", "k":
+		if m.cursor > 0 {
+			m.cursor--
+		}
+	case "down", "j":
+		if m.cursor < len(m.menu)-1 {
+			m.cursor++
+		}
+	case "enter":
+		switch m.menu[m.cursor] {
+		case i18n.MenuHost:
+			m.screen = screenHostSetup
+			m.input = m.port
+			m.status = ""
+		case i18n.MenuJoin:
+			m.screen = screenJoinSetup
+			m.input = m.address
+			m.status = ""
+		case i18n.MenuRules:
+			m.screen = screenRules
+			m.cursor = 0
+			m.status = ""
+		case i18n.MenuSettings:
+			m.screen = screenSettings
+			m.cursor = 0
+			m.status = ""
+		case i18n.MenuQuit:
+			return m, tea.Quit
+		}
+	case "q":
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+func (m Model) updateSettings(key string) (tea.Model, tea.Cmd) {
+	items := []string{"lang", "name", "port"}
+	switch key {
+	case "up":
+		if m.cursor > 0 {
+			m.cursor--
+		}
+	case "down":
+		if m.cursor < len(items)-1 {
+			m.cursor++
+		}
+	case "left":
+		if items[m.cursor] == "lang" {
+			m.toggleLang()
+		}
+	case "right":
+		if items[m.cursor] == "lang" {
+			m.toggleLang()
+		}
+	case "enter":
+		if items[m.cursor] == "lang" {
+			m.toggleLang()
+		}
+	case "backspace", "ctrl+h":
+		m.editSetting(items[m.cursor], -1, 0)
+	case "esc":
+		m.screen = screenMenu
+		m.cursor = 0
+	default:
+		if len(key) == 1 {
+			m.editSetting(items[m.cursor], 1, rune(key[0]))
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) toggleLang() {
+	if m.lang == i18n.EN {
+		m.lang = i18n.RU
+	} else {
+		m.lang = i18n.EN
+	}
+}
+
+func (m *Model) editSetting(item string, op int, r rune) {
+	switch item {
+	case "name":
+		if op < 0 && len(m.name) > 0 {
+			m.name = m.name[:len(m.name)-1]
+		} else if op > 0 && len(m.name) < 24 {
+			m.name += string(r)
+		}
+	case "port":
+		if op < 0 && len(m.port) > 0 {
+			m.port = m.port[:len(m.port)-1]
+		} else if op > 0 && len(m.port) < 5 && r >= '0' && r <= '9' {
+			m.port += string(r)
+		}
+	}
+}
+
+func (m Model) updateRules(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "up", "k":
+		if m.cursor > 0 {
+			m.cursor--
+		}
+	case "down", "j":
+		if m.cursor < len(m.games)-1 {
+			m.cursor++
+		}
+	case "enter":
+		if len(m.games) > 0 {
+			m.rulesGame = m.cursor
+			m.screen = screenRulesDetail
+		}
+	case "esc":
+		m.screen = screenMenu
+		m.cursor = 0
+	}
+	return m, nil
+}
+
+func (m Model) updateRulesDetail(key string) (tea.Model, tea.Cmd) {
+	if key == "esc" || key == "enter" {
+		m.screen = screenRules
+	}
+	return m, nil
+}
+
+func (m Model) updateHostSetup(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "esc":
+		m.screen = screenMenu
+		m.status = ""
+	case "backspace", "ctrl+h":
+		if len(m.input) > 0 {
+			m.input = m.input[:len(m.input)-1]
+		}
+	case "enter":
+		port := strings.TrimSpace(m.input)
+		if port == "" {
+			port = "7777"
+		}
+		m.port = port
+		return m.startHost(port)
+	default:
+		if len(key) == 1 && key[0] >= '0' && key[0] <= '9' && len(m.input) < 5 {
+			m.input += key
+		}
+	}
+	return m, nil
+}
+
+func (m Model) startHost(port string) (tea.Model, tea.Cmd) {
+	srv := netx.NewServer(m.reg, m.lang)
+	addr, err := srv.Listen(":" + port)
+	if err != nil {
+		m.status = err.Error()
+		return m, nil
+	}
+	client, err := netx.Dial(addr)
+	if err != nil {
+		srv.Close()
+		m.status = err.Error()
+		return m, nil
+	}
+	m.server = srv
+	m.client = client
+	m.status = i18n.T(m.lang, i18n.HostStarted) + " " + addr
+	if err := client.Send(protocol.MsgHello, protocol.Hello{Name: m.name}); err != nil {
+		m.status = err.Error()
+	}
+	m.screen = screenLobbyHost
+	return m, listenNet(client.In, client.Done)
+}
+
+func (m Model) updateJoinSetup(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "esc":
+		m.screen = screenMenu
+		m.status = ""
+	case "backspace", "ctrl+h":
+		if len(m.input) > 0 {
+			m.input = m.input[:len(m.input)-1]
+		}
+	case "enter":
+		addr := strings.TrimSpace(m.input)
+		if addr == "" {
+			m.status = "address is empty"
+			return m, nil
+		}
+		m.address = addr
+		client, err := netx.Dial(addr)
+		if err != nil {
+			m.status = err.Error()
+			return m, nil
+		}
+		m.client = client
+		m.status = i18n.T(m.lang, i18n.Connecting)
+		if err := client.Send(protocol.MsgHello, protocol.Hello{Name: m.name}); err != nil {
+			m.status = err.Error()
+		}
+		m.screen = screenLobbyJoin
+		return m, listenNet(client.In, client.Done)
+	default:
+		if len(key) == 1 && len(m.input) < 64 {
+			m.input += key
+		}
+	}
+	return m, nil
+}
+
+func (m Model) updateLobbyHost(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "esc":
+		m.closeNet()
+		m.screen = screenMenu
+		m.cursor = 0
+		m.status = ""
+		return m, nil
+	case "left", "h":
+		if len(m.games) > 0 {
+			m.selectedGame--
+			if m.selectedGame < 0 {
+				m.selectedGame = len(m.games) - 1
+			}
+			m.sendSetGame()
+		}
+	case "right", "l":
+		if len(m.games) > 0 {
+			m.selectedGame = (m.selectedGame + 1) % len(m.games)
+			m.sendSetGame()
+		}
+	case "enter":
+		if m.client != nil && len(m.games) > 0 {
+			gameID := m.games[m.selectedGame].Info().ID
+			_ = m.client.Send(protocol.MsgStart, protocol.StartRequest{GameID: gameID})
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) sendSetGame() {
+	if m.client == nil || len(m.games) == 0 {
+		return
+	}
+	gameID := m.games[m.selectedGame].Info().ID
+	_ = m.client.Send(protocol.MsgSetGame, protocol.StartRequest{GameID: gameID})
+}
+
+func (m Model) updateLobbyJoin(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "esc":
+		m.closeNet()
+		m.screen = screenMenu
+		m.cursor = 0
+		m.status = ""
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m Model) updateGame(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "esc":
+		if m.playerID == m.lobby.HostID && m.client != nil {
+			_ = m.client.Send(protocol.MsgReturnLobby, nil)
+		} else {
+			m.closeNet()
+			m.screen = screenMenu
+			m.cursor = 0
+		}
+		return m, nil
+	case "backspace", "ctrl+h":
+		if len(m.input) > 0 {
+			m.input = m.input[:len(m.input)-1]
+		}
+	case "enter":
+		if m.client != nil && strings.TrimSpace(m.input) != "" {
+			_ = m.client.Send(protocol.MsgAction, protocol.Action{Move: strings.TrimSpace(m.input)})
+			m.input = ""
+		}
+	default:
+		if len(key) == 1 && len(m.input) < 64 {
+			m.input += key
+		}
+	}
+	return m, nil
+}
+
+func (m *Model) closeNet() {
+	if m.client != nil {
+		_ = m.client.Close()
+		m.client = nil
+	}
+	if m.server != nil {
+		_ = m.server.Close()
+		m.server = nil
+	}
+}
+
+func (m Model) View() string {
+	var b strings.Builder
+	title := lipgloss.NewStyle().Bold(true).Render(i18n.T(m.lang, i18n.AppTitle))
+	b.WriteString(title + "\n")
+	b.WriteString(strings.Repeat("─", 48) + "\n")
+
+	switch m.screen {
+	case screenMenu:
+		m.viewMenu(&b)
+	case screenSettings:
+		m.viewSettings(&b)
+	case screenRules:
+		m.viewRules(&b)
+	case screenRulesDetail:
+		m.viewRulesDetail(&b)
+	case screenHostSetup:
+		m.viewHostSetup(&b)
+	case screenJoinSetup:
+		m.viewJoinSetup(&b)
+	case screenLobbyHost, screenLobbyJoin:
+		m.viewLobby(&b)
+	case screenInGame:
+		m.viewGame(&b)
+	}
+
+	if m.status != "" {
+		b.WriteString("\n" + lipgloss.NewStyle().Faint(true).Render(m.status) + "\n")
+	}
+	return b.String()
+}
+
+func (m Model) viewMenu(b *strings.Builder) {
+	for i, item := range m.menu {
+		cursor := "  "
+		if i == m.cursor {
+			cursor = "> "
+		}
+		b.WriteString(cursor + i18n.T(m.lang, item) + "\n")
+	}
+	b.WriteString("\n" + i18n.T(m.lang, i18n.ControlsHelp) + "\n")
+}
+
+func (m Model) viewSettings(b *strings.Builder) {
+	b.WriteString(i18n.T(m.lang, i18n.SettingsTitle) + "\n\n")
+	items := []struct {
+		label string
+		value string
+	}{
+		{i18n.T(m.lang, i18n.Language), i18n.LangName(m.lang)},
+		{i18n.T(m.lang, i18n.PlayerName), m.name},
+		{i18n.T(m.lang, i18n.Port), m.port},
+	}
+	for i, it := range items {
+		cursor := "  "
+		if i == m.cursor {
+			cursor = "> "
+		}
+		b.WriteString(fmt.Sprintf("%s%s: %s\n", cursor, it.label, it.value))
+	}
+	b.WriteString("\n" + i18n.T(m.lang, i18n.ControlsHelp) + "\n")
+}
+
+func (m Model) viewRules(b *strings.Builder) {
+	b.WriteString(i18n.T(m.lang, i18n.RulesTitle) + "\n\n")
+	if len(m.games) == 0 {
+		b.WriteString(i18n.T(m.lang, i18n.NoGames) + "\n")
+	}
+	for i, g := range m.games {
+		cursor := "  "
+		if i == m.cursor {
+			cursor = "> "
+		}
+		info := g.Info()
+		tag := "built-in"
+		if strings.HasSuffix(info.ID, "_mod") || strings.Contains(info.ID, "mod") {
+			tag = "mod"
+		}
+		b.WriteString(fmt.Sprintf("%s%s [%s] (%d-%d)\n", cursor, info.Name(m.lang), tag, info.MinPlayers, info.MaxPlayers))
+	}
+	b.WriteString("\n" + i18n.T(m.lang, i18n.PressEsc) + "\n")
+}
+
+func (m Model) viewRulesDetail(b *strings.Builder) {
+	if m.rulesGame < 0 || m.rulesGame >= len(m.games) {
+		b.WriteString(i18n.T(m.lang, i18n.NoGames) + "\n")
+		return
+	}
+	info := m.games[m.rulesGame].Info()
+	b.WriteString(i18n.T(m.lang, i18n.RulesFor) + " " + info.Name(m.lang) + "\n\n")
+	b.WriteString(info.Rules(m.lang) + "\n")
+	b.WriteString("\n" + i18n.T(m.lang, i18n.PressEsc) + "\n")
+}
+
+func (m Model) viewHostSetup(b *strings.Builder) {
+	b.WriteString(i18n.T(m.lang, i18n.HostTitle) + "\n\n")
+	b.WriteString(i18n.T(m.lang, i18n.PortPrompt) + ": " + m.input + "\n")
+	b.WriteString("\n" + i18n.T(m.lang, i18n.PressEnter) + " / " + i18n.T(m.lang, i18n.PressEsc) + "\n")
+}
+
+func (m Model) viewJoinSetup(b *strings.Builder) {
+	b.WriteString(i18n.T(m.lang, i18n.JoinTitle) + "\n\n")
+	b.WriteString(i18n.T(m.lang, i18n.JoinAddress) + ": " + m.input + "\n")
+	b.WriteString("\n" + i18n.T(m.lang, i18n.PressEnter) + " / " + i18n.T(m.lang, i18n.PressEsc) + "\n")
+}
+
+func (m Model) viewLobby(b *strings.Builder) {
+	b.WriteString(i18n.T(m.lang, i18n.LobbyTitle) + "\n\n")
+	b.WriteString(i18n.T(m.lang, i18n.CurrentGame) + ": " + m.lobby.GameName + " (" + m.lobby.GameID + ")\n")
+	b.WriteString(fmt.Sprintf("%s: %d-%d\n", i18n.T(m.lang, i18n.Players), m.lobby.MinPlayers, m.lobby.MaxPlayers))
+	b.WriteString("\n" + i18n.T(m.lang, i18n.Players) + ":\n")
+	for _, p := range m.lobby.Players {
+		marker := "  "
+		if p.ID == m.lobby.HostID {
+			marker = "* "
+		}
+		you := ""
+		if p.ID == m.playerID {
+			you = " (" + i18n.T(m.lang, i18n.YouAre) + ")"
+		}
+		b.WriteString(fmt.Sprintf("%s%s%s\n", marker, p.Name, you))
+	}
+	b.WriteString("\n")
+	if m.screen == screenLobbyHost {
+		b.WriteString(i18n.T(m.lang, i18n.LobbyHelpHost) + "\n")
+	} else {
+		b.WriteString(i18n.T(m.lang, i18n.LobbyHelpJoin) + "\n")
+	}
+}
+
+func (m Model) viewGame(b *strings.Builder) {
+	b.WriteString(m.state.GameName + "\n\n")
+	for _, line := range m.state.Board {
+		b.WriteString(line + "\n")
+	}
+	b.WriteString("\n" + m.state.StatusLine + "\n")
+	if len(m.state.Log) > 0 {
+		b.WriteString("\n")
+		for _, line := range m.state.Log {
+			b.WriteString("- " + line + "\n")
+		}
+	}
+	b.WriteString("\n")
+	if m.state.GameOver {
+		b.WriteString(i18n.T(m.lang, i18n.ReturnLobby) + " (Esc)\n")
+	} else {
+		b.WriteString(m.state.Prompt + "\n")
+		b.WriteString("> " + m.input + "\n")
+		b.WriteString("\n" + i18n.T(m.lang, i18n.GameHelp) + "\n")
+	}
+}

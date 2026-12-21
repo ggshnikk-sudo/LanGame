@@ -1,0 +1,6 @@
+.git
+langame.exe
+*.exe
+*.test
+*.out
+tmp_smoke/
