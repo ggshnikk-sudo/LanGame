@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -30,6 +31,7 @@ const (
 type netMsg protocol.Envelope
 type netClosed struct{}
 type errMsg struct{ err error }
+type blinkMsg struct{}
 
 type Model struct {
 	lang     i18n.Lang
@@ -55,6 +57,7 @@ type Model struct {
 
 	msX int
 	msY int
+	blinkOn bool
 
 	width  int
 	height int
@@ -90,6 +93,10 @@ func listenNet(ch <-chan protocol.Envelope, done <-chan struct{}) tea.Cmd {
 	}
 }
 
+func blinkCmd() tea.Cmd {
+	return tea.Tick(450*time.Millisecond, func(time.Time) tea.Msg { return blinkMsg{} })
+}
+
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -105,6 +112,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.server = nil
 		m.screen = screenMenu
 		m.cursor = 0
+		return m, nil
+	case blinkMsg:
+		if m.screen == screenInGame && m.state.GameID == "minesweeper" && !m.state.GameOver && m.minesweeperStarted() {
+			m.blinkOn = !m.blinkOn
+			return m, blinkCmd()
+		}
+		m.blinkOn = false
 		return m, nil
 	case netMsg:
 		return m.handleNet(protocol.Envelope(msg))
@@ -135,10 +149,19 @@ func (m Model) handleNet(env protocol.Envelope) (tea.Model, tea.Cmd) {
 	case protocol.MsgState:
 		st, err := protocol.DecodeData[protocol.GameState](env)
 		if err == nil {
+			wasStarted := m.screen == screenInGame && m.minesweeperStarted()
 			m.state = st
 			m.screen = screenInGame
 			m.input = ""
 			m.status = ""
+			if st.GameID == "minesweeper" && !st.GameOver && m.minesweeperStarted() && !wasStarted {
+				m.msX, m.msY = 0, 0
+				m.blinkOn = true
+				if m.client != nil {
+					return m, tea.Batch(listenNet(m.client.In, m.client.Done), blinkCmd())
+				}
+				return m, blinkCmd()
+			}
 		}
 	case protocol.MsgError:
 		e, err := protocol.DecodeData[protocol.ErrorMsg](env)
@@ -765,8 +788,9 @@ func (m Model) renderMinesweeperRow(line string) string {
 		return line
 	}
 	cell := line[start:end]
-	if len(cell) < 2 {
-		return line
+	style := lipgloss.NewStyle().Reverse(true).Bold(true)
+	if !m.blinkOn {
+		style = lipgloss.NewStyle().Underline(true).Bold(true)
 	}
-	return line[:start] + "[" + string(cell[1]) + line[end:]
+	return line[:start] + style.Render(cell) + line[end:]
 }
