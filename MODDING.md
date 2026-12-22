@@ -232,9 +232,11 @@ end
 return game
 ```
 
-## Limitations
+## Limitations and sandbox
 
-- Mods run on the host machine as trusted code. There is no sandbox.
+- Mods run on the host machine. LanGame uses a minimal Lua sandbox: only safe libraries are loaded (`base`, `table`, `string`, `math`, `coroutine`).
+- Dangerous APIs are not available: `os`, `io`, `debug`, `package`/`require`, `dofile`, `loadfile`, `load`.
+- Mod calls run with a timeout (2 seconds) to prevent infinite loops from freezing the host. If a mod times out or errors, that call fails; the host keeps running.
 - Mods are loaded at startup. Restart LanGame after changing a mod.
 - The API is intentionally small: game metadata, match creation, move handling, view rendering, optional tick.
 - Network transport and validation flow are controlled by LanGame; mods define game rules and state.

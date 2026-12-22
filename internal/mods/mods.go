@@ -1,6 +1,7 @@
 package mods
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,40 @@ import (
 	"langame/internal/i18n"
 	"langame/internal/protocol"
 )
+
+const modCallTimeout = 2 * time.Second
+
+func newSandboxState() *lua.LState {
+	L := lua.NewState(lua.Options{SkipOpenLibs: true})
+	for _, pair := range []struct {
+		name string
+		fn   lua.LGFunction
+	}{
+		{lua.BaseLibName, lua.OpenBase},
+		{lua.TabLibName, lua.OpenTable},
+		{lua.StringLibName, lua.OpenString},
+		{lua.MathLibName, lua.OpenMath},
+		{lua.CoroutineLibName, lua.OpenCoroutine},
+	} {
+		L.Push(L.NewFunction(pair.fn))
+		L.Push(lua.LString(pair.name))
+		L.Call(1, 0)
+	}
+	for _, name := range []string{"dofile", "loadfile", "load", "collectgarbage"} {
+		L.SetGlobal(name, lua.LNil)
+	}
+	L.SetGlobal("print", L.NewFunction(func(*lua.LState) int { return 0 }))
+	return L
+}
+
+func withTimeout(L *lua.LState, fn func() error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), modCallTimeout)
+	L.SetContext(ctx)
+	err := fn()
+	cancel()
+	L.RemoveContext()
+	return err
+}
 
 func LoadDir(dir string, reg *game.Registry) error {
 	entries, err := os.ReadDir(dir)
@@ -41,8 +76,8 @@ func LoadDir(dir string, reg *game.Registry) error {
 }
 
 func loadFile(path string) (game.Game, error) {
-	L := lua.NewState()
-	if err := L.DoFile(path); err != nil {
+	L := newSandboxState()
+	if err := withTimeout(L, func() error { return L.DoFile(path) }); err != nil {
 		L.Close()
 		return nil, err
 	}
@@ -116,7 +151,9 @@ func (g *luaGame) NewMatch(playerIDs []string, names map[string]string) (game.Ma
 	for k, v := range names {
 		nameTbl.RawSetString(k, lua.LString(v))
 	}
-	if err := g.state.CallByParam(lua.P{Fn: fn, NRet: 2, Protect: true}, players, nameTbl); err != nil {
+	if err := withTimeout(g.state, func() error {
+		return g.state.CallByParam(lua.P{Fn: fn, NRet: 2, Protect: true}, players, nameTbl)
+	}); err != nil {
 		return nil, err
 	}
 	errVal := g.state.Get(-1)
@@ -146,7 +183,9 @@ func (m *luaMatch) Tick(now time.Time) bool {
 	if fn.Type() != lua.LTFunction {
 		return false
 	}
-	if err := m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LNumber(now.UnixNano()/int64(time.Millisecond))); err != nil {
+	if err := withTimeout(m.state, func() error {
+		return m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LNumber(now.UnixNano()/int64(time.Millisecond)))
+	}); err != nil {
 		return false
 	}
 	ret := m.state.Get(-1)
@@ -159,7 +198,9 @@ func (m *luaMatch) HandleMove(playerID, move string) error {
 	if fn.Type() != lua.LTFunction {
 		return fmt.Errorf("mod match has no handle_move")
 	}
-	if err := m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LString(playerID), lua.LString(move)); err != nil {
+	if err := withTimeout(m.state, func() error {
+		return m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LString(playerID), lua.LString(move))
+	}); err != nil {
 		return err
 	}
 	ret := m.state.Get(-1)
@@ -187,7 +228,9 @@ func (m *luaMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 		view.StatusLine = i18n.T(lang, i18n.ErrModViewMissing)
 		return view
 	}
-	if err := m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LString(playerID), lua.LString(string(lang))); err != nil {
+	if err := withTimeout(m.state, func() error {
+		return m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LString(playerID), lua.LString(string(lang)))
+	}); err != nil {
 		view.StatusLine = i18n.T(lang, i18n.Error) + ": " + err.Error()
 		return view
 	}
@@ -215,7 +258,9 @@ func (m *luaMatch) ActivePlayer() string {
 	if fn.Type() != lua.LTFunction {
 		return ""
 	}
-	if err := m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl); err != nil {
+	if err := withTimeout(m.state, func() error {
+		return m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl)
+	}); err != nil {
 		return ""
 	}
 	ret := m.state.Get(-1)
@@ -228,7 +273,9 @@ func (m *luaMatch) IsOver() bool {
 	if fn.Type() != lua.LTFunction {
 		return false
 	}
-	if err := m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl); err != nil {
+	if err := withTimeout(m.state, func() error {
+		return m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl)
+	}); err != nil {
 		return false
 	}
 	ret := m.state.Get(-1)
