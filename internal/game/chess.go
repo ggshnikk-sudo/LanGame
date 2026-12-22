@@ -285,14 +285,17 @@ func sign(n int) int {
 
 func (m *chessMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 	name := func(id string) string { return displayName(m.names, id) }
-	board := []string{"   a b c d e f g h"}
+	board := []string{"    a b c d e f g h", "  +-----------------+"}
 	for r := 0; r < 8; r++ {
-		row := fmt.Sprintf("%d  ", 8-r)
+		row := fmt.Sprintf("%d | ", 8-r)
 		for c := 0; c < 8; c++ {
 			row += m.board[r][c] + " "
 		}
+		row += fmt.Sprintf("| %d", 8-r)
 		board = append(board, row)
 	}
+	board = append(board, "  +-----------------+")
+	board = append(board, "    a b c d e f g h")
 	status := ""
 	prompt := ""
 	yourTurn := playerID == m.ActivePlayer()
