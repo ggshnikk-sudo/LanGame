@@ -41,6 +41,26 @@ go run ./cmd/langame
 go build -o langame.exe ./cmd/langame
 ```
 
+## Установка
+
+Сборка релизных бинарников:
+
+```powershell
+./scripts/build-release.ps1
+```
+
+```sh
+./scripts/build-release.sh
+```
+
+Установка:
+
+- Windows (для текущего пользователя, ярлык в меню «Пуск»): `powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1`
+- Linux (для текущего пользователя, запись в лаунчере приложений): `sh ./scripts/install-linux.sh`
+- macOS (bundle в Applications пользователя): `sh ./scripts/install-macos.sh`
+
+Упаковка Windows-установщика (Inno Setup): `packaging/windows/LanGame.iss`
+
 ## Игра по локальной сети
 
 1. Один игрок открывает **Создать игру**, задаёт порт (по умолчанию `7777`) и запускает лобби.

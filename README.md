@@ -41,6 +41,26 @@ Build a binary:
 go build -o langame.exe ./cmd/langame
 ```
 
+## Install
+
+Build release binaries:
+
+```powershell
+./scripts/build-release.ps1
+```
+
+```sh
+./scripts/build-release.sh
+```
+
+Install:
+
+- Windows (per-user, Start Menu shortcut): `powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1`
+- Linux (per-user, app launcher entry): `sh ./scripts/install-linux.sh`
+- macOS (user Applications bundle): `sh ./scripts/install-macos.sh`
+
+Windows installer packaging (Inno Setup): `packaging/windows/LanGame.iss`
+
 ## Play over LAN
 
 1. One player opens **Host game**, sets a port (default `7777`), and starts the lobby.

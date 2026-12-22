@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LanGame
+Comment=LAN terminal board games
+Exec=langame
+Terminal=true
+Categories=Game;BoardGame;
+Keywords=lan;board;game;terminal;

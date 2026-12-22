@@ -4,3 +4,4 @@ langame.exe
 *.test
 *.out
 tmp_smoke/
+dist/
