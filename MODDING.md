@@ -11,6 +11,7 @@ This document describes how to write game mods for LanGame.
 - Each file must return one table that describes a game.
 - The host runs mod logic. Clients only send moves and render state.
 - Mods use the same lobby, rules screen, and TCP transport as built-in games.
+- When a client connects, the host sends the game list (including names and rules). Connected clients can open the Rules screen and read mod rules without having the `.lua` file locally.
 
 ## File location
 

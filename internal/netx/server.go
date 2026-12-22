@@ -203,6 +203,7 @@ func (s *Server) join(c *serverClient, name string) {
 	}
 	welcome, _ := protocol.Encode(protocol.MsgWelcome, protocol.Welcome{PlayerID: c.id})
 	s.enqueue(c, welcome)
+	s.sendGamesLocked(c)
 	s.broadcastLobbyLocked()
 	s.mu.Unlock()
 }
@@ -378,6 +379,31 @@ func (s *Server) sendError(c *serverClient, key i18n.Key) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sendErrorLocked(c, key)
+}
+
+func (s *Server) sendGamesLocked(c *serverClient) {
+	if c == nil {
+		return
+	}
+	games := s.reg.List()
+	list := protocol.GamesList{Games: make([]protocol.GameInfo, 0, len(games))}
+	for _, g := range games {
+		info := g.Info()
+		list.Games = append(list.Games, protocol.GameInfo{
+			ID:         info.ID,
+			MinPlayers: info.MinPlayers,
+			MaxPlayers: info.MaxPlayers,
+			NameEN:     info.NameEN,
+			NameRU:     info.NameRU,
+			RulesEN:    info.RulesEN,
+			RulesRU:    info.RulesRU,
+		})
+	}
+	msg, err := protocol.Encode(protocol.MsgGames, list)
+	if err != nil {
+		return
+	}
+	s.enqueue(c, msg)
 }
 
 func (s *Server) sendErrorLocked(c *serverClient, key i18n.Key) {

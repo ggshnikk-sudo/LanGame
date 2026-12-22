@@ -15,6 +15,7 @@ const (
 	MsgLeave       Type = "leave"
 	MsgReturnLobby Type = "return_lobby"
 	MsgSetGame     Type = "set_game"
+	MsgGames       Type = "games"
 )
 
 type Envelope struct {
@@ -46,6 +47,20 @@ type LobbyState struct {
 	GameName    string        `json:"game_name"`
 	CanStart    bool          `json:"can_start"`
 	Status      string        `json:"status"`
+}
+
+type GameInfo struct {
+	ID         string `json:"id"`
+	MinPlayers int    `json:"min_players"`
+	MaxPlayers int    `json:"max_players"`
+	NameEN     string `json:"name_en"`
+	NameRU     string `json:"name_ru"`
+	RulesEN    string `json:"rules_en"`
+	RulesRU    string `json:"rules_ru"`
+}
+
+type GamesList struct {
+	Games []GameInfo `json:"games"`
 }
 
 type StartRequest struct {

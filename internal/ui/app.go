@@ -43,6 +43,7 @@ type Model struct {
 	menu     []i18n.Key
 	reg      *game.Registry
 	games    []game.Game
+	remoteGames []protocol.GameInfo
 	selectedGame int
 	rulesGame int
 
@@ -110,6 +111,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = i18n.T(m.lang, i18n.Disconnected)
 		m.client = nil
 		m.server = nil
+		m.remoteGames = nil
 		m.screen = screenMenu
 		m.cursor = 0
 		return m, nil
@@ -134,6 +136,11 @@ func (m Model) handleNet(env protocol.Envelope) (tea.Model, tea.Cmd) {
 		w, err := protocol.DecodeData[protocol.Welcome](env)
 		if err == nil {
 			m.playerID = w.PlayerID
+		}
+	case protocol.MsgGames:
+		list, err := protocol.DecodeData[protocol.GamesList](env)
+		if err == nil {
+			m.remoteGames = list.Games
 		}
 	case protocol.MsgLobby:
 		l, err := protocol.DecodeData[protocol.LobbyState](env)
@@ -316,18 +323,63 @@ func (m *Model) editSetting(item string, op int, r rune) {
 	}
 }
 
+func (m Model) rulesCount() int {
+	if len(m.remoteGames) > 0 {
+		return len(m.remoteGames)
+	}
+	return len(m.games)
+}
+
+func (m Model) rulesNameAt(i int) string {
+	if len(m.remoteGames) > 0 {
+		g := m.remoteGames[i]
+		if m.lang == i18n.RU {
+			if g.NameRU != "" { return g.NameRU }
+			if g.NameEN != "" { return g.NameEN }
+			return g.ID
+		}
+		if g.NameEN != "" { return g.NameEN }
+		if g.NameRU != "" { return g.NameRU }
+		return g.ID
+	}
+	return m.games[i].Info().Name(m.lang)
+}
+
+func (m Model) rulesTextAt(i int) string {
+	if len(m.remoteGames) > 0 {
+		g := m.remoteGames[i]
+		if m.lang == i18n.RU {
+			if g.RulesRU != "" { return g.RulesRU }
+			return g.RulesEN
+		}
+		if g.RulesEN != "" { return g.RulesEN }
+		return g.RulesRU
+	}
+	return m.games[i].Info().Rules(m.lang)
+}
+
+func (m Model) rulesMetaAt(i int) (int, int, string) {
+	if len(m.remoteGames) > 0 {
+		g := m.remoteGames[i]
+		return g.MinPlayers, g.MaxPlayers, g.ID
+	}
+	info := m.games[i].Info()
+	return info.MinPlayers, info.MaxPlayers, info.ID
+}
+
 func (m Model) updateRules(key string) (tea.Model, tea.Cmd) {
+	count := m.rulesCount()
 	switch key {
 	case "up", "k":
 		if m.cursor > 0 {
 			m.cursor--
 		}
 	case "down", "j":
-		if m.cursor < len(m.games)-1 {
+		if m.cursor < count-1 {
 			m.cursor++
 		}
 	case "enter":
-		if len(m.games) > 0 {
+		if count > 0 {
 			m.rulesGame = m.cursor
 			m.screen = screenRulesDetail
 		}
@@ -612,6 +664,7 @@ func (m *Model) closeNet() {
 		_ = m.server.Close()
 		m.server = nil
 	}
+	m.remoteGames = nil
 }
 
 func (m Model) View() string {
@@ -678,32 +731,33 @@ func (m Model) viewSettings(b *strings.Builder) {
 
 func (m Model) viewRules(b *strings.Builder) {
 	b.WriteString(i18n.T(m.lang, i18n.RulesTitle) + "\n\n")
-	if len(m.games) == 0 {
+	count := m.rulesCount()
+	if count == 0 {
 		b.WriteString(i18n.T(m.lang, i18n.NoGames) + "\n")
 	}
-	for i, g := range m.games {
+	for i := 0; i < count; i++ {
 		cursor := "  "
 		if i == m.cursor {
 			cursor = "> "
 		}
-		info := g.Info()
+		minP, maxP, id := m.rulesMetaAt(i)
 		tag := i18n.T(m.lang, i18n.BuiltinTag)
-		if strings.HasSuffix(info.ID, "_mod") || strings.Contains(info.ID, "mod") {
+		if strings.HasSuffix(id, "_mod") || strings.Contains(id, "mod") {
 			tag = i18n.T(m.lang, i18n.ModGames)
 		}
-		b.WriteString(fmt.Sprintf("%s%s [%s] (%d-%d)\n", cursor, info.Name(m.lang), tag, info.MinPlayers, info.MaxPlayers))
+		b.WriteString(fmt.Sprintf("%s%s [%s] (%d-%d)\n", cursor, m.rulesNameAt(i), tag, minP, maxP))
 	}
 	b.WriteString("\n" + i18n.T(m.lang, i18n.PressEsc) + "\n")
 }
 
 func (m Model) viewRulesDetail(b *strings.Builder) {
-	if m.rulesGame < 0 || m.rulesGame >= len(m.games) {
+	count := m.rulesCount()
+	if m.rulesGame < 0 || m.rulesGame >= count {
 		b.WriteString(i18n.T(m.lang, i18n.NoGames) + "\n")
 		return
 	}
-	info := m.games[m.rulesGame].Info()
-	b.WriteString(i18n.T(m.lang, i18n.RulesFor) + " " + info.Name(m.lang) + "\n\n")
-	b.WriteString(info.Rules(m.lang) + "\n")
+	b.WriteString(i18n.T(m.lang, i18n.RulesFor) + " " + m.rulesNameAt(m.rulesGame) + "\n\n")
+	b.WriteString(m.rulesTextAt(m.rulesGame) + "\n")
 	b.WriteString("\n" + i18n.T(m.lang, i18n.PressEsc) + "\n")
 }
 
