@@ -1,4 +1,4 @@
-﻿module langame
+module langame
 
 go 1.22.0
 

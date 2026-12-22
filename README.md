@@ -1,4 +1,4 @@
-﻿# LanGame
+# LanGame
 
 LanGame is a terminal (TUI) board game collection for local network play. It runs over TCP and uses a host-authoritative model: clients send moves, the host validates them and broadcasts the game state.
 
