@@ -34,12 +34,15 @@ func main() {
 }
 
 func modsDir() string {
-	exe, err := os.Executable()
-	if err == nil {
-		dir := filepath.Join(filepath.Dir(exe), "mods")
-		if info, statErr := os.Stat(dir); statErr == nil && info.IsDir() {
-			return dir
+	dir := "mods"
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Join(filepath.Dir(exe), "mods")
+		if info, statErr := os.Stat(exeDir); statErr == nil && info.IsDir() {
+			dir = exeDir
+		} else if _, statErr := os.Stat("mods"); statErr != nil {
+			dir = exeDir
 		}
 	}
-	return "mods"
+	_ = os.MkdirAll(dir, 0o755)
+	return dir
 }
