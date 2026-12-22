@@ -238,17 +238,27 @@ func (m *msMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 		minesLabel = "мины"
 	}
 	board := []string{fmt.Sprintf("%s %dx%d, %s: %d", m.diff.name, m.diff.rows, m.diff.cols, minesLabel, m.diff.mines)}
+	header := "    "
+	for c := 1; c <= m.diff.cols; c++ {
+		header += fmt.Sprintf("%2d", c)
+	}
+	board = append(board, header)
 	for r := 0; r < m.diff.rows; r++ {
-		line := ""
+		line := fmt.Sprintf("%2d  ", r+1)
 		for c := 0; c < m.diff.cols; c++ {
 			cell := [2]int{r, c}
 			switch {
 			case m.revealed[cell]:
-				line += strconv.Itoa(m.adjacentMines(cell))
+				n := m.adjacentMines(cell)
+				if n == 0 {
+					line += " ."
+				} else {
+					line += fmt.Sprintf("%2d", n)
+				}
 			case m.flagged[cell]:
-				line += "F"
+				line += " F"
 			default:
-				line += "."
+				line += " #"
 			}
 		}
 		board = append(board, line)
@@ -270,11 +280,15 @@ func (m *msMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 		view.GameOver = true
 		view.Winner = m.winner
 	} else {
-		view.StatusLine = i18n.T(lang, i18n.FlagHelp)
+		if lang == i18n.RU {
+			view.StatusLine = "Стрелки: курсор  Enter: открыть  F: флаг  (или ввод: строка столбец / F строка столбец)"
+		} else {
+			view.StatusLine = "Arrows: cursor  Enter: reveal  F: flag  (or type: row col / F row col)"
+		}
 		if left := m.cooldownLeft(playerID, m.now); left > 0 {
 			view.Prompt = fmt.Sprintf(i18n.T(lang, i18n.CooldownLeft), int(left.Seconds())+1)
 		} else {
-			view.Prompt = i18n.T(lang, i18n.CellHelp)
+			view.Prompt = ">"
 		}
 	}
 	return view

@@ -53,6 +53,9 @@ type Model struct {
 	status   string
 	input    string
 
+	msX int
+	msY int
+
 	width  int
 	height int
 }
@@ -452,9 +455,67 @@ func (m Model) updateLobbyJoin(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) minesweeperStarted() bool {
+	if m.state.GameID != "minesweeper" {
+		return false
+	}
+	for _, line := range m.state.Board {
+		if len(line) > 4 && strings.HasPrefix(strings.TrimSpace(line), "1 ") {
+			return true
+		}
+	}
+	return false
+}
+
+func (m Model) msRows() int {
+	for _, line := range m.state.Board {
+		if strings.HasPrefix(line, "easy ") || strings.HasPrefix(line, "medium ") || strings.HasPrefix(line, "hard ") {
+			// format: "easy 9x9, ..."
+			parts := strings.Fields(line)
+			if len(parts) >= 2 {
+				dim := parts[1]
+				if x := strings.Index(dim, "x"); x > 0 {
+					n := 0
+					for i := 0; i < x; i++ {
+						if dim[i] >= '0' && dim[i] <= '9' {
+							n = n*10 + int(dim[i]-'0')
+						}
+					}
+					if n > 0 {
+						return n
+					}
+				}
+			}
+		}
+	}
+	return 0
+}
+
+func (m Model) msCols() int {
+	for _, line := range m.state.Board {
+		if strings.HasPrefix(line, "easy ") || strings.HasPrefix(line, "medium ") || strings.HasPrefix(line, "hard ") {
+			parts := strings.Fields(line)
+			if len(parts) >= 2 {
+				dim := parts[1]
+				if x := strings.Index(dim, "x"); x > 0 {
+					n := 0
+					for i := x + 1; i < len(dim); i++ {
+						if dim[i] >= '0' && dim[i] <= '9' {
+							n = n*10 + int(dim[i]-'0')
+						}
+					}
+					if n > 0 {
+						return n
+					}
+				}
+			}
+		}
+	}
+	return 0
+}
+
 func (m Model) updateGame(key string) (tea.Model, tea.Cmd) {
-	switch key {
-	case "esc":
+	if key == "esc" {
 		if m.playerID == m.lobby.HostID && m.client != nil {
 			_ = m.client.Send(protocol.MsgReturnLobby, nil)
 		} else {
@@ -463,6 +524,45 @@ func (m Model) updateGame(key string) (tea.Model, tea.Cmd) {
 			m.cursor = 0
 		}
 		return m, nil
+	}
+
+	if m.state.GameID == "minesweeper" && !m.state.GameOver && m.minesweeperStarted() {
+		rows, cols := m.msRows(), m.msCols()
+		switch key {
+		case "up":
+			if m.msY > 0 {
+				m.msY--
+			}
+			return m, nil
+		case "down":
+			if m.msY < rows-1 {
+				m.msY++
+			}
+			return m, nil
+		case "left":
+			if m.msX > 0 {
+				m.msX--
+			}
+			return m, nil
+		case "right":
+			if m.msX < cols-1 {
+				m.msX++
+			}
+			return m, nil
+		case "enter":
+			if m.client != nil {
+				_ = m.client.Send(protocol.MsgAction, protocol.Action{Move: fmt.Sprintf("%d %d", m.msY+1, m.msX+1)})
+			}
+			return m, nil
+		case "f", "F":
+			if m.client != nil {
+				_ = m.client.Send(protocol.MsgAction, protocol.Action{Move: fmt.Sprintf("F %d %d", m.msY+1, m.msX+1)})
+			}
+			return m, nil
+		}
+	}
+
+	switch key {
 	case "backspace", "ctrl+h":
 		if len(m.input) > 0 {
 			m.input = m.input[:len(m.input)-1]
@@ -622,10 +722,24 @@ func (m Model) viewLobby(b *strings.Builder) {
 
 func (m Model) viewGame(b *strings.Builder) {
 	b.WriteString(m.state.GameName + "\n\n")
-	for _, line := range m.state.Board {
+	for i, line := range m.state.Board {
+		if m.state.GameID == "minesweeper" && m.minesweeperStarted() && i >= 2 && i < 2+m.msRows() {
+			row := i - 2
+			if row == m.msY {
+				b.WriteString(m.renderMinesweeperRow(line) + "\n")
+				continue
+			}
+		}
 		b.WriteString(line + "\n")
 	}
 	b.WriteString("\n" + m.state.StatusLine + "\n")
+	if m.state.GameID == "minesweeper" && m.minesweeperStarted() && !m.state.GameOver {
+		if m.lang == i18n.RU {
+			b.WriteString(fmt.Sprintf("Курсор: строка %d, столбец %d\n", m.msY+1, m.msX+1))
+		} else {
+			b.WriteString(fmt.Sprintf("Cursor: row %d, col %d\n", m.msY+1, m.msX+1))
+		}
+	}
 	if len(m.state.Log) > 0 {
 		b.WriteString("\n")
 		for _, line := range m.state.Log {
@@ -640,4 +754,19 @@ func (m Model) viewGame(b *strings.Builder) {
 		b.WriteString("> " + m.input + "\n")
 		b.WriteString("\n" + i18n.T(m.lang, i18n.GameHelp) + "\n")
 	}
+}
+
+func (m Model) renderMinesweeperRow(line string) string {
+	prefixLen := 4
+	col := m.msX
+	start := prefixLen + col*2
+	end := start + 2
+	if start < 0 || end > len(line) || col < 0 || col >= m.msCols() {
+		return line
+	}
+	cell := line[start:end]
+	if len(cell) < 2 {
+		return line
+	}
+	return line[:start] + "[" + string(cell[1]) + line[end:]
 }
