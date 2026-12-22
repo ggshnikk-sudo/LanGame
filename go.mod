@@ -1,6 +1,6 @@
-module langame
+﻿module langame
 
-go 1.27.4
+go 1.22.0
 
 require (
 	github.com/charmbracelet/bubbletea v1.2.4
@@ -25,3 +25,4 @@ require (
 	golang.org/x/sys v0.27.0 // indirect
 	golang.org/x/text v0.3.8 // indirect
 )
+

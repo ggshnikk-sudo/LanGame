@@ -1,0 +1,139 @@
+﻿name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build binaries
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o dist/langame-linux-amd64 ./cmd/langame
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o dist/langame-linux-arm64 ./cmd/langame
+      - name: Package deb
+        run: |
+          set -e
+          for ARCH in amd64 arm64; do
+            WORK=dist/deb-$ARCH
+            mkdir -p $WORK/DEBIAN $WORK/usr/bin $WORK/usr/share/langame/mods $WORK/usr/share/applications
+            cp dist/langame-linux-$ARCH $WORK/usr/bin/langame
+            chmod 755 $WORK/usr/bin/langame
+            cp mods/*.lua $WORK/usr/share/langame/mods/ 2>/dev/null || true
+            sed 's|Exec=langame|Exec=/usr/bin/langame|' packaging/linux/langame.desktop > $WORK/usr/share/applications/langame.desktop
+            cat > $WORK/DEBIAN/control <<EOF
+          Package: langame
+          Version: ${GITHUB_REF_NAME#v}
+          Section: games
+          Priority: optional
+          Architecture: $ARCH
+          Maintainer: LanGame Contributors <noreply@example.com>
+          Description: LAN terminal board games
+           Terminal board-game collection for local network play over TCP.
+          EOF
+            dpkg-deb --build $WORK dist/LanGame-${GITHUB_REF_NAME#v}-linux-$ARCH.deb
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.deb
+            dist/langame-linux-*
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build binary
+        shell: bash
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o dist/langame-windows-amd64.exe ./cmd/langame
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
+          & $iscc packaging\windows\LanGame.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: |
+            dist/*Setup*.exe
+            dist/langame-windows-*.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build app bundles
+        run: |
+          set -e
+          mkdir -p dist
+          for ARCH in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=darwin GOARCH=$ARCH go build -o dist/langame-darwin-$ARCH ./cmd/langame
+            APP=dist/LanGame-$ARCH.app
+            mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/mods"
+            cp dist/langame-darwin-$ARCH "$APP/Contents/MacOS/langame"
+            chmod +x "$APP/Contents/MacOS/langame"
+            cat > "$APP/Contents/MacOS/langame-launch" <<'SH'
+          #!/usr/bin/env sh
+          DIR="$(cd "$(dirname "$0")" && pwd)"
+          exec /usr/bin/open -a Terminal "$DIR/langame"
+          SH
+            chmod +x "$APP/Contents/MacOS/langame-launch"
+            cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>LanGame</string>
+            <key>CFBundleDisplayName</key><string>LanGame</string>
+            <key>CFBundleIdentifier</key><string>dev.langame.langame</string>
+            <key>CFBundleVersion</key><string>1.0.0</string>
+            <key>CFBundleShortVersionString</key><string>1.0.0</string>
+            <key>CFBundleExecutable</key><string>langame-launch</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+          </dict>
+          </plist>
+          PLIST
+            cp mods/*.lua "$APP/Contents/Resources/mods/" 2>/dev/null || true
+            (cd dist && zip -r "LanGame-${GITHUB_REF_NAME#v}-macos-$ARCH.zip" "LanGame-$ARCH.app")
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-packages
+          path: dist/*.zip
+
+  release:
+    needs: [build-linux, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

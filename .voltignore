@@ -1,7 +1,8 @@
-.git
-langame.exe
+﻿.git
+dist/
 *.exe
 *.test
 *.out
 tmp_smoke/
-dist/
+.DS_Store
+Thumbs.db
