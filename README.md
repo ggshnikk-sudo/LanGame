@@ -1,4 +1,4 @@
-# LanGame
+﻿# LanGame
 
 LanGame is a terminal (TUI) board game collection for local network play. It runs over TCP and uses a host-authoritative model: clients send moves, the host validates them and broadcasts the game state.
 
@@ -24,42 +24,18 @@ LanGame is a terminal (TUI) board game collection for local network play. It run
 | Chess (ASCII) | 2 | Fixed |
 | Minesweeper Race | 2-6 | Real-time (TCP) |
 
-## Requirements
+## Install (no Go required)
 
-- Go 1.22+ (the project currently uses the Go toolchain installed on the development machine)
-- Windows, Linux, or macOS terminal
+Use a ready installer/package from `dist/`:
 
-## Run
+- **Windows (installer):** `LanGame-Setup-windows-amd64.exe`  
+  Installs LanGame for the current user, creates a Start Menu shortcut, and includes the `mods/` folder.
+- **Linux (Debian/Ubuntu installer):** `LanGame-1.0.0-linux-amd64.deb` or `LanGame-1.0.0-linux-arm64.deb`  
+  Install with `sudo dpkg -i LanGame-1.0.0-linux-<arch>.deb`. Installs the app, a launcher entry, and mods.
+- **macOS (app bundle):** `LanGame-1.0.0-macos-amd64.zip` or `LanGame-1.0.0-macos-arm64.zip`  
+  Unzip and move `LanGame.app` to Applications. The app opens Terminal and runs LanGame.
 
-```powershell
-go run ./cmd/langame
-```
-
-Build a binary:
-
-```powershell
-go build -o langame.exe ./cmd/langame
-```
-
-## Install
-
-Build release binaries:
-
-```powershell
-./scripts/build-release.ps1
-```
-
-```sh
-./scripts/build-release.sh
-```
-
-Install:
-
-- Windows (per-user, Start Menu shortcut): `powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1`
-- Linux (per-user, app launcher entry): `sh ./scripts/install-linux.sh`
-- macOS (user Applications bundle): `sh ./scripts/install-macos.sh`
-
-Windows installer packaging (Inno Setup): `packaging/windows/LanGame.iss`
+Prebuilt binaries are also included in `dist/` for manual use.
 
 ## Play over LAN
 
@@ -106,6 +82,30 @@ LanGame loads Lua mods from `mods/`.
 - Mod guide: [MODDING.md](MODDING.md)
 - Russian mod guide: [MODDING.ru.md](MODDING.ru.md)
 - Example mod: [`mods/reach15.lua`](mods/reach15.lua)
+
+## Build from source (developers)
+
+Requires Go.
+
+```powershell
+go run ./cmd/langame
+```
+
+Build a local binary:
+
+```powershell
+go build -o langame.exe ./cmd/langame
+```
+
+Build release binaries and packages:
+
+```powershell
+./scripts/build-release.ps1
+```
+
+```sh
+./scripts/build-release.sh
+```
 
 ## Repository
 

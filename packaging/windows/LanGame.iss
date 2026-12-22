@@ -3,10 +3,13 @@ AppName=LanGame
 AppVersion=1.0.0
 DefaultDirName={localappdata}\LanGame
 DefaultGroupName=LanGame
-OutputBaseFilename=LanGame-Setup
+OutputDir=..\..\dist
+OutputBaseFilename=LanGame-Setup-windows-amd64
 Compression=lzma
 SolidCompression=yes
 PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 
 [Files]
 Source: "..\..\dist\langame-windows-amd64.exe"; DestDir: "{app}"; DestName: "LanGame.exe"; Flags: ignoreversion

@@ -1,4 +1,4 @@
-# LanGame
+﻿# LanGame
 
 LanGame — это набор настольных игр для терминала (TUI) с игрой по локальной сети. Сетевой транспорт: TCP. Модель авторитетная: клиенты отправляют ход, хост проверяет его и рассылает новое состояние.
 
@@ -24,42 +24,18 @@ LanGame — это набор настольных игр для термина�
 | Шахматы (ASCII) | 2 | Фиксированное число |
 | Сапёр-гонка | 2-6 | Реалтайм (TCP) |
 
-## Требования
+## Установка (Go не нужен)
 
-- Go 1.22+ (в разработке использовался установленный локально toolchain Go)
-- Терминал Windows, Linux или macOS
+Используйте готовый установщик/пакет из `dist/`:
 
-## Запуск
+- **Windows (установщик):** `LanGame-Setup-windows-amd64.exe`  
+  Устанавливает LanGame для текущего пользователя, создаёт ярлык в меню «Пуск» и копирует папку `mods/`.
+- **Linux (установщик Debian/Ubuntu):** `LanGame-1.0.0-linux-amd64.deb` или `LanGame-1.0.0-linux-arm64.deb`  
+  Установка: `sudo dpkg -i LanGame-1.0.0-linux-<arch>.deb`. Устанавливает приложение, пункт в лаунчере и моды.
+- **macOS (app bundle):** `LanGame-1.0.0-macos-amd64.zip` или `LanGame-1.0.0-macos-arm64.zip`  
+  Распакуйте и перенесите `LanGame.app` в Applications. Приложение откроет Terminal и запустит LanGame.
 
-```powershell
-go run ./cmd/langame
-```
-
-Сборка бинарника:
-
-```powershell
-go build -o langame.exe ./cmd/langame
-```
-
-## Установка
-
-Сборка релизных бинарников:
-
-```powershell
-./scripts/build-release.ps1
-```
-
-```sh
-./scripts/build-release.sh
-```
-
-Установка:
-
-- Windows (для текущего пользователя, ярлык в меню «Пуск»): `powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1`
-- Linux (для текущего пользователя, запись в лаунчере приложений): `sh ./scripts/install-linux.sh`
-- macOS (bundle в Applications пользователя): `sh ./scripts/install-macos.sh`
-
-Упаковка Windows-установщика (Inno Setup): `packaging/windows/LanGame.iss`
+В `dist/` также лежат готовые бинарники для ручного запуска.
 
 ## Игра по локальной сети
 
@@ -106,6 +82,30 @@ LanGame загружает Lua-моды из папки `mods/`.
 - Руководство по модам: [MODDING.ru.md](MODDING.ru.md)
 - English mod guide: [MODDING.md](MODDING.md)
 - Пример мода: [`mods/reach15.lua`](mods/reach15.lua)
+
+## Сборка из исходников (для разработчиков)
+
+Требуется Go.
+
+```powershell
+go run ./cmd/langame
+```
+
+Сборка локального бинарника:
+
+```powershell
+go build -o langame.exe ./cmd/langame
+```
+
+Сборка релизных бинарников и пакетов:
+
+```powershell
+./scripts/build-release.ps1
+```
+
+```sh
+./scripts/build-release.sh
+```
 
 ## Репозиторий
 
