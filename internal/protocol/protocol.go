@@ -22,6 +22,8 @@ type Envelope struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
+type ErrorKey string
+
 type Hello struct {
 	Name string `json:"name"`
 }
@@ -55,7 +57,8 @@ type Action struct {
 }
 
 type ErrorMsg struct {
-	Message string `json:"message"`
+	Key  ErrorKey `json:"key"`
+	Text string   `json:"text"`
 }
 
 type GameState struct {

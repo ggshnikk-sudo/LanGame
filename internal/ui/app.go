@@ -140,7 +140,11 @@ func (m Model) handleNet(env protocol.Envelope) (tea.Model, tea.Cmd) {
 	case protocol.MsgError:
 		e, err := protocol.DecodeData[protocol.ErrorMsg](env)
 		if err == nil {
-			m.status = e.Message
+			if e.Key != "" {
+				m.status = i18n.T(m.lang, i18n.Key(e.Key))
+			} else {
+				m.status = e.Text
+			}
 		}
 	}
 	if m.client != nil {
@@ -374,7 +378,7 @@ func (m Model) updateJoinSetup(key string) (tea.Model, tea.Cmd) {
 	case "enter":
 		addr := strings.TrimSpace(m.input)
 		if addr == "" {
-			m.status = "address is empty"
+			m.status = i18n.T(m.lang, i18n.ErrAddressEmpty)
 			return m, nil
 		}
 		m.address = addr
@@ -560,9 +564,9 @@ func (m Model) viewRules(b *strings.Builder) {
 			cursor = "> "
 		}
 		info := g.Info()
-		tag := "built-in"
+		tag := i18n.T(m.lang, i18n.BuiltinTag)
 		if strings.HasSuffix(info.ID, "_mod") || strings.Contains(info.ID, "mod") {
-			tag = "mod"
+			tag = i18n.T(m.lang, i18n.ModGames)
 		}
 		b.WriteString(fmt.Sprintf("%s%s [%s] (%d-%d)\n", cursor, info.Name(m.lang), tag, info.MinPlayers, info.MaxPlayers))
 	}

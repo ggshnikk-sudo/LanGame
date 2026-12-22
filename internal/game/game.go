@@ -3,7 +3,9 @@ package game
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
+	"time"
 
 	"langame/internal/i18n"
 	"langame/internal/protocol"
@@ -19,18 +21,27 @@ type Info struct {
 	RulesRU string
 }
 
-func (i Info) Name(lang i18n.Lang) string {
-	if lang == i18n.RU && i.NameRU != "" {
-		return i.NameRU
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
 	}
-	return i.NameEN
+	return ""
+}
+
+func (i Info) Name(lang i18n.Lang) string {
+	if lang == i18n.RU {
+		return firstNonEmpty(i.NameRU, i.NameEN, i.ID)
+	}
+	return firstNonEmpty(i.NameEN, i.NameRU, i.ID)
 }
 
 func (i Info) Rules(lang i18n.Lang) string {
-	if lang == i18n.RU && i.RulesRU != "" {
-		return i.RulesRU
+	if lang == i18n.RU {
+		return firstNonEmpty(i.RulesRU, i.RulesEN)
 	}
-	return i.RulesEN
+	return firstNonEmpty(i.RulesEN, i.RulesRU)
 }
 
 type Match interface {
@@ -38,6 +49,10 @@ type Match interface {
 	View(playerID string, lang i18n.Lang) protocol.GameState
 	ActivePlayer() string
 	IsOver() bool
+}
+
+type Ticker interface {
+	Tick(now time.Time) bool
 }
 
 type Game interface {

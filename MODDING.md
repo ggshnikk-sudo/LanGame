@@ -53,6 +53,20 @@ end
 return game
 ```
 
+## Real-time and socket games
+
+Turn-based mods use `handle_move` and `view`. For real-time games (cooldowns, timers, races), add an optional `tick` function:
+
+```lua
+function m:tick(now_ms)
+  -- called by the host about 4 times per second
+  -- return true when the view changed and clients should be updated
+  return true
+end
+```
+
+The host runs all mod logic over the same TCP connection and validates every move. Socket games share the lobby and rules UI with built-in games.
+
 ## Notes
 
 - `handle_move` returns `nil` on success, or an error string.

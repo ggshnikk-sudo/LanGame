@@ -127,7 +127,11 @@ func (m *nimMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 	} else {
 		status = fmt.Sprintf("%s: %s", i18n.T(lang, i18n.YourTurn), name(m.ActivePlayer()))
 		if yourTurn {
-			prompt = "heap count"
+			if lang == i18n.RU {
+				prompt = "куча количество (например 2 3)"
+			} else {
+				prompt = "heap count (for example 2 3)"
+			}
 		} else {
 			prompt = i18n.T(lang, i18n.WaitingTurn)
 		}

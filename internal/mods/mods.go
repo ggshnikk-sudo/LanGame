@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	lua "github.com/yuin/gopher-lua"
 
@@ -73,11 +74,17 @@ func readInfo(tbl *lua.LTable) (game.Info, error) {
 	if info.ID == "" || info.ID == "nil" {
 		return info, fmt.Errorf("mod id is required")
 	}
-	if info.NameEN == "" || info.NameEN == "nil" {
-		info.NameEN = info.ID
+	if info.NameEN == "nil" {
+		info.NameEN = ""
 	}
-	if info.NameRU == "" || info.NameRU == "nil" {
-		info.NameRU = info.NameEN
+	if info.NameRU == "nil" {
+		info.NameRU = ""
+	}
+	if info.RulesEN == "nil" {
+		info.RulesEN = ""
+	}
+	if info.RulesRU == "nil" {
+		info.RulesRU = ""
 	}
 	if info.MinPlayers < 1 {
 		info.MinPlayers = 2
@@ -130,6 +137,21 @@ type luaMatch struct {
 	gameName game.Info
 	state    *lua.LState
 	tbl      *lua.LTable
+	lastTick time.Time
+}
+
+func (m *luaMatch) Tick(now time.Time) bool {
+	m.lastTick = now
+	fn := m.tbl.RawGetString("tick")
+	if fn.Type() != lua.LTFunction {
+		return false
+	}
+	if err := m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LNumber(now.UnixNano()/int64(time.Millisecond))); err != nil {
+		return false
+	}
+	ret := m.state.Get(-1)
+	m.state.Pop(1)
+	return luaBool(ret)
 }
 
 func (m *luaMatch) HandleMove(playerID, move string) error {
@@ -162,18 +184,18 @@ func (m *luaMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 	fn := m.tbl.RawGetString("view")
 	view := protocol.GameState{GameID: m.gameID, GameName: m.gameName.Name(lang)}
 	if fn.Type() != lua.LTFunction {
-		view.StatusLine = "mod error: view() missing"
+		view.StatusLine = i18n.T(lang, i18n.ErrModViewMissing)
 		return view
 	}
 	if err := m.state.CallByParam(lua.P{Fn: fn, NRet: 1, Protect: true}, m.tbl, lua.LString(playerID), lua.LString(string(lang))); err != nil {
-		view.StatusLine = "mod error: " + err.Error()
+		view.StatusLine = i18n.T(lang, i18n.Error) + ": " + err.Error()
 		return view
 	}
 	ret := m.state.Get(-1)
 	m.state.Pop(1)
 	tbl, ok := ret.(*lua.LTable)
 	if !ok {
-		view.StatusLine = "mod error: view() must return table"
+		view.StatusLine = i18n.T(lang, i18n.ErrModViewInvalid)
 		return view
 	}
 	view.Board = luaStringSlice(tbl.RawGetString("board"))

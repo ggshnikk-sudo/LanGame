@@ -13,7 +13,9 @@ Small terminal board-game collection for LAN play over TCP.
   - Connect Four (2 players)
   - Nim (2-4 players)
   - Pig (2-6 players)
-- Lua mod support (`mods/*.lua`)
+  - Chess (2 players, ASCII pieces)
+  - Minesweeper Race (2-6 players, real-time cooldowns over TCP)
+- Lua mod support (`mods/*.lua`), including `tick()` for real-time socket games
 
 ## Run
 

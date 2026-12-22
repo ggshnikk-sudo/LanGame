@@ -5,11 +5,54 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"time"
 
 	"langame/internal/game"
 	"langame/internal/i18n"
 	"langame/internal/protocol"
 )
+
+func errKey(key i18n.Key) protocol.ErrorKey { return protocol.ErrorKey(key) }
+
+func gameErrorKey(err error) i18n.Key {
+	text := err.Error()
+	keys := map[string]i18n.Key{
+		"game is over":                                    i18n.ErrGameOver,
+		"not your turn":                                   i18n.ErrNotYourTurn,
+		"game not started":                                i18n.ErrGameNotStarted,
+		"cell is already taken":                           i18n.ErrInvalidAction,
+		"column is full":                                  i18n.ErrInvalidAction,
+		"enter a cell number from 1 to 9":                 i18n.ErrInvalidAction,
+		"enter a column number from 1 to 7":               i18n.ErrInvalidAction,
+		"use format: heap count (example: 2 3)":           i18n.ErrInvalidAction,
+		"heap and count must be numbers":                  i18n.ErrInvalidAction,
+		"heap number out of range":                        i18n.ErrInvalidAction,
+		"count must be at least 1":                        i18n.ErrInvalidAction,
+		"not enough stones in that heap":                  i18n.ErrInvalidAction,
+		"use 'roll' or 'hold'":                            i18n.ErrInvalidAction,
+		"use format: e2 e4":                               i18n.ErrInvalidAction,
+		"invalid square (use a1-h8)":                      i18n.ErrInvalidAction,
+		"no piece on the starting square":                 i18n.ErrInvalidAction,
+		"that is not your piece":                          i18n.ErrInvalidAction,
+		"target square is occupied by your piece":         i18n.ErrInvalidAction,
+		"illegal move for that piece":                     i18n.ErrInvalidAction,
+		"castling not allowed":                            i18n.ErrInvalidAction,
+		"choose difficulty: easy, medium, or hard":        i18n.ErrInvalidAction,
+		"enter difficulty, cell, or flag command":         i18n.ErrInvalidAction,
+		"use: ROW COL or F ROW COL":                       i18n.ErrInvalidAction,
+		"cell is already revealed":                        i18n.ErrInvalidAction,
+		"cell is flagged":                                 i18n.ErrInvalidAction,
+		"row and column must be numbers":                  i18n.ErrInvalidAction,
+		"cell out of range":                               i18n.ErrInvalidAction,
+	}
+	if key, ok := keys[text]; ok {
+		return key
+	}
+	if len(text) > 10 && text[:10] == "cooldown: " {
+		return i18n.ErrInvalidAction
+	}
+	return i18n.ErrInvalidAction
+}
 
 type Server struct {
 	ln       net.Listener
@@ -20,6 +63,7 @@ type Server struct {
 	hostID   string
 	gameID   string
 	match    game.Match
+	matchGen int
 	names    map[string]string
 	nextID   int
 	lang     i18n.Lang
@@ -79,7 +123,7 @@ func (s *Server) handleConn(conn net.Conn) {
 	for scanner.Scan() {
 		env, err := protocol.Decode(scanner.Bytes())
 		if err != nil {
-			s.sendError(c, "invalid message")
+			s.sendError(c, i18n.ErrInvalidMessage)
 			continue
 		}
 		s.handleMessage(c, env)
@@ -101,28 +145,28 @@ func (s *Server) handleMessage(c *serverClient, env protocol.Envelope) {
 	case protocol.MsgHello:
 		hello, err := protocol.DecodeData[protocol.Hello](env)
 		if err != nil {
-			s.sendError(c, "invalid hello")
+			s.sendError(c, i18n.ErrInvalidHello)
 			return
 		}
 		s.join(c, hello.Name)
 	case protocol.MsgStart:
 		req, err := protocol.DecodeData[protocol.StartRequest](env)
 		if err != nil {
-			s.sendError(c, "invalid start request")
+			s.sendError(c, i18n.ErrInvalidStart)
 			return
 		}
 		s.startGame(c.id, req.GameID)
 	case protocol.MsgSetGame:
 		req, err := protocol.DecodeData[protocol.StartRequest](env)
 		if err != nil {
-			s.sendError(c, "invalid set_game request")
+			s.sendError(c, i18n.ErrInvalidSetGame)
 			return
 		}
 		s.setGame(c.id, req.GameID)
 	case protocol.MsgAction:
 		action, err := protocol.DecodeData[protocol.Action](env)
 		if err != nil {
-			s.sendError(c, "invalid action")
+			s.sendError(c, i18n.ErrInvalidAction)
 			return
 		}
 		s.handleAction(c.id, action.Move)
@@ -167,7 +211,7 @@ func (s *Server) startGame(playerID, gameID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if playerID != s.hostID {
-		s.sendErrorLocked(s.clients[playerID], "only host can start the game")
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrHostOnlyStart)
 		return
 	}
 	if gameID != "" {
@@ -175,42 +219,66 @@ func (s *Server) startGame(playerID, gameID string) {
 	}
 	g, ok := s.reg.Get(s.gameID)
 	if !ok {
-		s.sendErrorLocked(s.clients[playerID], "unknown game")
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrUnknownGame)
 		return
 	}
 	if err := game.ValidatePlayerCount(g, len(s.order)); err != nil {
-		s.sendErrorLocked(s.clients[playerID], err.Error())
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrInvalidStart)
 		return
 	}
 	ids := append([]string{}, s.order...)
 	match, err := g.NewMatch(ids, s.names)
 	if err != nil {
-		s.sendErrorLocked(s.clients[playerID], err.Error())
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrInvalidStart)
 		return
 	}
 	s.match = match
+	s.matchGen++
+	gen := s.matchGen
 	s.broadcastStateLocked()
+	if ticker, ok := match.(game.Ticker); ok {
+		go s.tickLoop(gen, ticker)
+	}
 }
 
 func (s *Server) handleAction(playerID, move string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.match == nil {
-		s.sendErrorLocked(s.clients[playerID], "game not started")
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrGameNotStarted)
 		return
 	}
 	if err := s.match.HandleMove(playerID, move); err != nil {
-		s.sendErrorLocked(s.clients[playerID], err.Error())
+		s.sendErrorLocked(s.clients[playerID], gameErrorKey(err))
 		return
 	}
 	s.broadcastStateLocked()
+}
+
+func (s *Server) tickLoop(gen int, ticker game.Ticker) {
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	for now := range t.C {
+		s.mu.Lock()
+		if s.matchGen != gen || s.match == nil {
+			s.mu.Unlock()
+			return
+		}
+		changed := ticker.Tick(now)
+		s.mu.Unlock()
+		if changed {
+			s.mu.Lock()
+			s.broadcastStateLocked()
+			s.mu.Unlock()
+		}
+	}
 }
 
 func (s *Server) returnToLobby(playerID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if playerID != s.hostID {
-		s.sendErrorLocked(s.clients[playerID], "only host can return to lobby")
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrHostOnlyLobby)
 		return
 	}
 	s.match = nil
@@ -306,17 +374,17 @@ func (s *Server) broadcastStateLocked() {
 	}
 }
 
-func (s *Server) sendError(c *serverClient, message string) {
+func (s *Server) sendError(c *serverClient, key i18n.Key) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sendErrorLocked(c, message)
+	s.sendErrorLocked(c, key)
 }
 
-func (s *Server) sendErrorLocked(c *serverClient, message string) {
+func (s *Server) sendErrorLocked(c *serverClient, key i18n.Key) {
 	if c == nil {
 		return
 	}
-	msg, err := protocol.Encode(protocol.MsgError, protocol.ErrorMsg{Message: message})
+	msg, err := protocol.Encode(protocol.MsgError, protocol.ErrorMsg{Key: errKey(key), Text: i18n.T(s.lang, key)})
 	if err != nil {
 		return
 	}
@@ -345,11 +413,11 @@ func (s *Server) setGame(playerID, gameID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if playerID != s.hostID {
-		s.sendErrorLocked(s.clients[playerID], "only host can change game")
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrHostOnlyChangeGame)
 		return
 	}
 	if _, ok := s.reg.Get(gameID); !ok {
-		s.sendErrorLocked(s.clients[playerID], "unknown game")
+		s.sendErrorLocked(s.clients[playerID], i18n.ErrUnknownGame)
 		return
 	}
 	s.gameID = gameID

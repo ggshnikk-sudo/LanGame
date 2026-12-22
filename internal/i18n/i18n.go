@@ -65,6 +65,47 @@ const (
 	ModGames       Key = "mod_games"
 	BuiltInGames   Key = "builtin_games"
 	RulesFor       Key = "rules_for"
+	BuiltinTag     Key = "builtin_tag"
+	EmptyHeap      Key = "empty_heap"
+	HeapCount      Key = "heap_count"
+	TurnPoints     Key = "turn_points"
+	LastRoll       Key = "last_roll"
+	RollHoldEN     Key = "roll_hold_en"
+	RollHoldRU     Key = "roll_hold_ru"
+	White          Key = "white"
+	Black          Key = "black"
+	Total15        Key = "total_15"
+	P1             Key = "p1"
+	P2             Key = "p2"
+	Busted         Key = "busted"
+	HeapLabel      Key = "heap_label"
+	Actors         Key = "actors"
+	ChooseDifficulty Key = "choose_difficulty"
+	FlagHelp       Key = "flag_help"
+	CellHelp       Key = "cell_help"
+	Cooldown       Key = "cooldown"
+	CooldownLeft   Key = "cooldown_left"
+	MineHit        Key = "mine_hit"
+	FlagSet        Key = "flag_set"
+	FlagRemoved    Key = "flag_removed"
+	Revealed       Key = "revealed"
+	Field          Key = "field"
+
+	ErrInvalidMessage      Key = "err_invalid_message"
+	ErrInvalidHello        Key = "err_invalid_hello"
+	ErrInvalidStart        Key = "err_invalid_start"
+	ErrInvalidSetGame      Key = "err_invalid_set_game"
+	ErrInvalidAction       Key = "err_invalid_action"
+	ErrGameOver            Key = "err_game_over"
+	ErrNotYourTurn         Key = "err_not_your_turn"
+	ErrGameNotStarted      Key = "err_game_not_started"
+	ErrHostOnlyStart       Key = "err_host_only_start"
+	ErrHostOnlyChangeGame  Key = "err_host_only_change_game"
+	ErrHostOnlyLobby       Key = "err_host_only_lobby"
+	ErrUnknownGame         Key = "err_unknown_game"
+	ErrAddressEmpty        Key = "err_address_empty"
+	ErrModViewMissing      Key = "err_mod_view_missing"
+	ErrModViewInvalid      Key = "err_mod_view_invalid"
 )
 
 var en = map[Key]string{
@@ -122,7 +163,48 @@ var en = map[Key]string{
 	ReturnLobby:   "Return to lobby",
 	ModGames:      "Mod games",
 	BuiltInGames:  "Built-in games",
-	RulesFor:      "Rules for",
+	RulesFor:        "Rules for",
+	BuiltinTag:      "built-in",
+	EmptyHeap:       "(empty)",
+	HeapCount:       "heap count",
+	TurnPoints:      "Turn points",
+	LastRoll:        "Last roll",
+	RollHoldEN:      "roll / hold",
+	RollHoldRU:      "roll (бросок) / hold (пас)",
+	White:           "White",
+	Black:           "Black",
+	Total15:         "Total",
+	P1:              "P1",
+	P2:              "P2",
+	Busted:          "bust",
+	HeapLabel:       "heap",
+	Actors:          "Players",
+	ChooseDifficulty: "Choose difficulty: easy / medium / hard",
+	FlagHelp:        "ROW COL | F ROW COL",
+	CellHelp:        "ROW COL",
+	Cooldown:        "cooldown",
+	CooldownLeft:    "cooldown %ds",
+	MineHit:         "mine! cooldown %ds",
+	FlagSet:         "flag at %d,%d",
+	FlagRemoved:     "removed flag at %d,%d",
+	Revealed:        "revealed %d,%d",
+	Field:           "field",
+
+	ErrInvalidMessage:     "invalid message",
+	ErrInvalidHello:       "invalid hello",
+	ErrInvalidStart:       "invalid start request",
+	ErrInvalidSetGame:     "invalid game change request",
+	ErrInvalidAction:      "invalid action",
+	ErrGameOver:           "game is over",
+	ErrNotYourTurn:        "not your turn",
+	ErrGameNotStarted:     "game not started",
+	ErrHostOnlyStart:      "only host can start the game",
+	ErrHostOnlyChangeGame: "only host can change game",
+	ErrHostOnlyLobby:      "only host can return to lobby",
+	ErrUnknownGame:        "unknown game",
+	ErrAddressEmpty:       "address is empty",
+	ErrModViewMissing:     "mod error: view() missing",
+	ErrModViewInvalid:     "mod error: view() must return table",
 }
 
 var ru = map[Key]string{
@@ -180,7 +262,48 @@ var ru = map[Key]string{
 	ReturnLobby:   "Вернуться в лобби",
 	ModGames:      "Моды",
 	BuiltInGames:  "Встроенные игры",
-	RulesFor:      "Правила:",
+	RulesFor:        "Правила:",
+	BuiltinTag:      "встроенная",
+	EmptyHeap:       "(пусто)",
+	HeapCount:       "куча количество",
+	TurnPoints:      "Очки хода",
+	LastRoll:        "Последний бросок",
+	RollHoldEN:      "roll / hold",
+	RollHoldRU:      "roll (бросок) / hold (пас)",
+	White:           "Белые",
+	Black:           "Чёрные",
+	Total15:         "Сумма",
+	P1:              "Игрок 1",
+	P2:              "Игрок 2",
+	Busted:          "перегар",
+	HeapLabel:       "куча",
+	Actors:          "Игроки",
+	ChooseDifficulty: "Выберите сложность: easy / medium / hard",
+	FlagHelp:        "СТРОКА СТОЛБЕЦ | F СТРОКА СТОЛБЕЦ",
+	CellHelp:        "СТРОКА СТОЛБЕЦ",
+	Cooldown:        "кд",
+	CooldownLeft:    "кд ещё %dс",
+	MineHit:         "мина! кд %dс",
+	FlagSet:         "флаг на %d,%d",
+	FlagRemoved:     "флаг снят с %d,%d",
+	Revealed:        "открыл %d,%d",
+	Field:           "поле",
+
+	ErrInvalidMessage:     "неверное сообщение",
+	ErrInvalidHello:       "неверные данные подключения",
+	ErrInvalidStart:       "неверный запрос на старт",
+	ErrInvalidSetGame:     "неверный запрос смены игры",
+	ErrInvalidAction:      "неверный ход",
+	ErrGameOver:           "игра окончена",
+	ErrNotYourTurn:        "не ваш ход",
+	ErrGameNotStarted:     "игра не начата",
+	ErrHostOnlyStart:      "только хост может начать игру",
+	ErrHostOnlyChangeGame: "только хост может менять игру",
+	ErrHostOnlyLobby:      "только хост может вернуться в лобби",
+	ErrUnknownGame:        "неизвестная игра",
+	ErrAddressEmpty:       "адрес не указан",
+	ErrModViewMissing:     "ошибка мода: нет view()",
+	ErrModViewInvalid:     "ошибка мода: view() должен вернуть таблицу",
 }
 
 func T(lang Lang, key Key) string {
