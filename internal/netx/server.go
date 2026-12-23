@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"fmt"
 	"net"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -93,6 +95,46 @@ func (s *Server) Listen(addr string) (string, error) {
 	s.ln = ln
 	go s.acceptLoop()
 	return ln.Addr().String(), nil
+}
+
+func LocalListenAddresses(port string) []string {
+	port = strings.TrimPrefix(port, ":")
+	out := []string{}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return out
+	}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			var ip net.IP
+			switch v := a.(type) {
+			case *net.IPNet:
+				ip = v.IP
+			case *net.IPAddr:
+				ip = v.IP
+			}
+			if ip == nil {
+				continue
+			}
+			ip = ip.To4()
+			if ip == nil {
+				continue
+			}
+			if ip.IsLoopback() {
+				continue
+			}
+			out = append(out, net.JoinHostPort(ip.String(), port))
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (s *Server) Close() error {

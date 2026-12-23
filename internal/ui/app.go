@@ -428,7 +428,7 @@ func (m Model) startHost(port string) (tea.Model, tea.Cmd) {
 		m.status = err.Error()
 		return m, nil
 	}
-	client, err := netx.Dial(addr)
+	client, err := netx.Dial("127.0.0.1:" + port)
 	if err != nil {
 		srv.Close()
 		m.status = err.Error()
@@ -436,7 +436,12 @@ func (m Model) startHost(port string) (tea.Model, tea.Cmd) {
 	}
 	m.server = srv
 	m.client = client
-	m.status = i18n.T(m.lang, i18n.HostStarted) + " " + addr
+	addrs := netx.LocalListenAddresses(port)
+	if len(addrs) > 0 {
+		m.status = i18n.T(m.lang, i18n.HostStarted) + " " + strings.Join(addrs, ", ")
+	} else {
+		m.status = i18n.T(m.lang, i18n.HostStarted) + " " + addr
+	}
 	if err := client.Send(protocol.MsgHello, protocol.Hello{Name: m.name}); err != nil {
 		m.status = err.Error()
 	}
@@ -459,8 +464,13 @@ func (m Model) updateJoinSetup(key string) (tea.Model, tea.Cmd) {
 			m.status = i18n.T(m.lang, i18n.ErrAddressEmpty)
 			return m, nil
 		}
-		m.address = addr
-		client, err := netx.Dial(addr)
+		normalized, err := netx.NormalizeAddr(addr, "7777")
+		if err != nil {
+			m.status = err.Error()
+			return m, nil
+		}
+		m.address = normalized
+		client, err := netx.Dial(normalized)
 		if err != nil {
 			m.status = err.Error()
 			return m, nil
@@ -776,7 +786,7 @@ func (m Model) viewJoinSetup(b *strings.Builder) {
 func (m Model) viewLobby(b *strings.Builder) {
 	b.WriteString(i18n.T(m.lang, i18n.LobbyTitle) + "\n\n")
 	b.WriteString(i18n.T(m.lang, i18n.CurrentGame) + ": " + m.lobby.GameName + " (" + m.lobby.GameID + ")\n")
-	b.WriteString(fmt.Sprintf("%s: %d-%d\n", i18n.T(m.lang, i18n.Players), m.lobby.MinPlayers, m.lobby.MaxPlayers))
+	b.WriteString(fmt.Sprintf("%s: %d/%d-%d\n", i18n.T(m.lang, i18n.Players), len(m.lobby.Players), m.lobby.MinPlayers, m.lobby.MaxPlayers))
 	b.WriteString("\n" + i18n.T(m.lang, i18n.Players) + ":\n")
 	for _, p := range m.lobby.Players {
 		marker := "  "
@@ -792,6 +802,21 @@ func (m Model) viewLobby(b *strings.Builder) {
 	b.WriteString("\n")
 	if m.screen == screenLobbyHost {
 		b.WriteString(i18n.T(m.lang, i18n.LobbyHelpHost) + "\n")
+		if !m.lobby.CanStart {
+			if len(m.lobby.Players) < m.lobby.MinPlayers {
+				if m.lang == i18n.RU {
+					b.WriteString(fmt.Sprintf("Нужно больше игроков для этой игры (%d/%d).\n", len(m.lobby.Players), m.lobby.MinPlayers))
+				} else {
+					b.WriteString(fmt.Sprintf("Need more players for this game (%d/%d).\n", len(m.lobby.Players), m.lobby.MinPlayers))
+				}
+			} else if len(m.lobby.Players) > m.lobby.MaxPlayers {
+				if m.lang == i18n.RU {
+					b.WriteString(fmt.Sprintf("Слишком много игроков для этой игры (%d/%d). Выберите другую игру или дождитесь выхода лишних игроков.\n", len(m.lobby.Players), m.lobby.MaxPlayers))
+				} else {
+					b.WriteString(fmt.Sprintf("Too many players for this game (%d/%d). Pick another game or wait for extra players to leave.\n", len(m.lobby.Players), m.lobby.MaxPlayers))
+				}
+			}
+		}
 	} else {
 		b.WriteString(i18n.T(m.lang, i18n.LobbyHelpJoin) + "\n")
 	}
@@ -811,8 +836,8 @@ func (m Model) viewGame(b *strings.Builder) {
 	}
 	b.WriteString("\n" + m.state.StatusLine + "\n")
 	if m.state.GameID == "minesweeper" && m.minesweeperStarted() && !m.state.GameOver {
-		if m.lang == i18n.RU {
-			b.WriteString(fmt.Sprintf("Курсор: строка %d, столбец %d\n", m.msY+1, m.msX+1))
+				if m.lang == i18n.RU {
+			b.WriteString(fmt.Sprintf("??????: ?????? %d, ??????? %d\n", m.msY+1, m.msX+1))
 		} else {
 			b.WriteString(fmt.Sprintf("Cursor: row %d, col %d\n", m.msY+1, m.msX+1))
 		}

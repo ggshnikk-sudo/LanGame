@@ -2,7 +2,9 @@ package netx
 
 import (
 	"bufio"
+	"fmt"
 	"net"
+	"strings"
 
 	"langame/internal/protocol"
 )
@@ -14,8 +16,54 @@ type Client struct {
 	Done chan struct{}
 }
 
+func NormalizeAddr(addr string, defaultPort string) (string, error) {
+	addr = strings.TrimSpace(addr)
+	addr = strings.TrimPrefix(addr, "tcp://")
+	addr = strings.TrimPrefix(addr, "http://")
+	addr = strings.TrimPrefix(addr, "https://")
+	addr = strings.Trim(addr, "/")
+	if addr == "" {
+		return "", fmt.Errorf("address is empty")
+	}
+	// If user pasted host + space + port
+	if strings.Count(addr, " ") == 1 && !strings.Contains(addr, "[") {
+		parts := strings.Fields(addr)
+		if len(parts) == 2 && !strings.Contains(parts[0], ":") {
+			addr = net.JoinHostPort(parts[0], parts[1])
+		}
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err == nil {
+		if host == "" {
+			host = "127.0.0.1"
+		}
+		if port == "" {
+			port = defaultPort
+		}
+		return net.JoinHostPort(host, port), nil
+	}
+	// No port provided (common case: raw IP like 26.x.x.x)
+	if strings.Contains(err.Error(), "missing port") {
+		trimmed := strings.Trim(addr, "[]")
+		if strings.Contains(trimmed, ":") {
+			// likely IPv6 without brackets
+			return net.JoinHostPort(trimmed, defaultPort), nil
+		}
+		return net.JoinHostPort(trimmed, defaultPort), nil
+	}
+	// Bare host:port-ish but SplitHostPort failed differently; try adding default port
+	if !strings.Contains(addr, ":") {
+		return net.JoinHostPort(addr, defaultPort), nil
+	}
+	return "", err
+}
+
 func Dial(addr string) (*Client, error) {
-	conn, err := net.Dial("tcp", addr)
+	normalized, err := NormalizeAddr(addr, "7777")
+	if err != nil {
+		return nil, err
+	}
+	conn, err := net.Dial("tcp", normalized)
 	if err != nil {
 		return nil, err
 	}
