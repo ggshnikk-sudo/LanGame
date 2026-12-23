@@ -13,6 +13,7 @@ import (
 )
 
 func main() {
+	initConsole()
 	reg := game.NewRegistry()
 	reg.Register(game.TicTacToe{})
 	reg.Register(game.Connect4{})
