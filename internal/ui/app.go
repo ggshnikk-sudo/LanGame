@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -692,7 +693,7 @@ func isTextInput(key string) bool {
 
 func appendInput(current, key string, max int) string {
 	for _, r := range key {
-		if r < 32 || r == 127 { continue }
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) { continue }
 		if len([]rune(current)) >= max { break }
 		current += string(r)
 	}

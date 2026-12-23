@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"unicode"
 
 	"langame/internal/protocol"
 )
@@ -17,13 +18,8 @@ type Client struct {
 }
 
 func NormalizeAddr(addr string, defaultPort string) (string, error) {
-	// remove common invisible chars and spaces
-	addr = strings.TrimSpace(addr)
 	addr = strings.Map(func(r rune) rune {
-		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
-			return -1
-		}
-		if r < 32 || r == 127 {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r
