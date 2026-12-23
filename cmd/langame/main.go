@@ -23,6 +23,7 @@ func main() {
 	reg.Register(game.SeaBattleGame{})
 	reg.Register(game.LiarsDeckGame{})
 	reg.Register(game.UNOGame{})
+	reg.Register(game.DOSGame{})
 
 	if err := mods.LoadDir(modsDir(), reg); err != nil {
 		fmt.Fprintln(os.Stderr, "mod load error:", err)
