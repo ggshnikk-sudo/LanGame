@@ -20,6 +20,8 @@ func main() {
 	reg.Register(game.Pig{})
 	reg.Register(game.Chess{})
 	reg.Register(game.Minesweeper{})
+	reg.Register(game.SeaBattleGame{})
+	reg.Register(game.LiarsDeckGame{})
 
 	if err := mods.LoadDir(modsDir(), reg); err != nil {
 		fmt.Fprintln(os.Stderr, "mod load error:", err)
