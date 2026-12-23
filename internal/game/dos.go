@@ -22,8 +22,8 @@ func (DOSGame) Info() Info {
 			"Wild # is any number 1-10 in its color (type 'as N' after). Wild DOS counts as 2. Say 'dos' when you have 2 cards left. First to empty hand wins.",
 		RulesRU: "DOS (2-4). Подбирайте карты из руки к картам в Центре по ЧИСЛУ.\n" +
 			"Ход: введите '2 1' чтобы положить карту 2 из руки на карту 1 в центре. Введите '1 3 2' чтобы сыграть две карты (1+3) на центр 2 (двойной матч).\n" +
-			"Если нет совпадения: 'draw'. Если всё равно нет — введите номер карты, чтобы положить её в центр. Затем 'done'.\n" +
-			"Бонус за совпадение цвета: положите доп. карту в центр (введите номер) или 'skip'. Двойной цвет: остальные берут 1 карту.\n" +
+			"Если нет совпадения: 'взять' / 'draw'. Если всё равно нет — введите номер карты, чтобы положить её в центр. Затем 'готово' / 'done'.\n" +
+			"Бонус за совпадение цвета: положите доп. карту в центр (введите номер) или 'пропуск' / 'skip'. Двойной цвет: остальные берут 1 карту.\n" +
 			"Wild # — любое число 1-10 (добавьте 'as N'). Wild DOS = 2. Когда осталось 2 карты — напишите 'dos'. Побеждает тот, кто первым опустошит руку.",
 	}
 }
@@ -71,6 +71,7 @@ type dosCenter struct {
 type dosMatch struct {
 	players   []string
 	names     map[string]string
+	lang      i18n.Lang
 	hands     map[string][]dosCard
 	deck      []dosCard
 	discard   []dosCard
@@ -186,6 +187,15 @@ func (m *dosMatch) name(pid string) string {
 	return n
 }
 
+func (m *dosMatch) SetLang(lang i18n.Lang) { m.lang = lang }
+
+func (m *dosMatch) tr(ru, en string) string {
+	if m.lang == i18n.RU {
+		return ru
+	}
+	return en
+}
+
 func (m *dosMatch) addLog(s string) {
 	m.log = append([]string{s}, m.log...)
 	if len(m.log) > 10 {
@@ -234,7 +244,7 @@ func (m *dosMatch) endTurn() {
 	pid := m.players[m.turn]
 	if len(m.hands[pid]) == 2 && !m.dosSaid {
 		m.drawTo(pid, 2)
-		m.addLog(m.name(pid) + " forgot DOS! +2")
+		m.addLog(m.tr(m.name(pid)+" забыл сказать DOS! +2 карты", m.name(pid)+" forgot DOS! +2"))
 	}
 	m.dosSaid = false
 	m.bonusLeft = 0
@@ -359,19 +369,19 @@ func (m *dosMatch) HandleMove(playerID, move string) error {
 			return nil
 		}
 		return fmt.Errorf("DOS can be called only when you have 2 cards")
-	case "draw", "take", "?????":
+	case "draw", "take", "взять", "тянуть":
 		if m.state != "act" {
 			return fmt.Errorf("draw is only available at start of turn")
 		}
 		m.drawTo(playerID, 1)
-		m.addLog(m.name(playerID) + " draws")
+		m.addLog(m.tr(m.name(playerID)+" берёт карту", m.name(playerID)+" draws"))
 		m.state = "drawn"
 		if m.hasAnyMatch(playerID) {
 			return nil
 		}
 		m.state = "mustplace"
 		return nil
-	case "done", "pass", "end", "ok", "??????":
+	case "done", "pass", "end", "ok", "готово", "пасс":
 		if m.state == "mustplace" {
 			return fmt.Errorf("place a card to center first (type card number)")
 		}
@@ -380,7 +390,7 @@ func (m *dosMatch) HandleMove(playerID, move string) error {
 		}
 		m.endTurn()
 		return nil
-	case "skip", "???????":
+	case "skip", "пропуск":
 		if m.state != "bonus" || m.bonusLeft <= 0 {
 			return fmt.Errorf("nothing to skip")
 		}
@@ -547,7 +557,7 @@ func (m *dosMatch) placeToCenter(playerID string, hi int, declNums []int) error 
 	hand := m.hands[playerID]
 	m.hands[playerID] = append(hand[:hi-1], hand[hi:]...)
 	m.center = append(m.center, dosCenter{card: card, num: num, color: col})
-	m.addLog(m.name(playerID) + " places " + card.label() + " to center")
+	m.addLog(m.tr(m.name(playerID)+" кладёт "+card.label()+" в центр", m.name(playerID)+" places "+card.label()+" to center"))
 	m.endTurn()
 	return nil
 }
@@ -576,7 +586,7 @@ func (m *dosMatch) playBonus(playerID string, hi int, declNums []int) error {
 	m.hands[playerID] = append(hand[:hi-1], hand[hi:]...)
 	m.center = append(m.center, dosCenter{card: card, num: num, color: col})
 	m.bonusLeft--
-	m.addLog(m.name(playerID) + " bonus -> " + card.label())
+	m.addLog(m.tr(m.name(playerID)+" бонус -> "+card.label(), m.name(playerID)+" bonus -> "+card.label()))
 	if len(m.hands[playerID]) == 0 {
 		m.over = true
 		m.winner = playerID
@@ -621,12 +631,12 @@ func (m *dosMatch) doMatch(playerID string, hi, ci int, declNums []int) error {
 	hand := m.hands[playerID]
 	m.hands[playerID] = append(hand[:hi-1], hand[hi:]...)
 	m.center[ci-1].matched = true
-	m.addLog(fmt.Sprintf("%s matched %s -> center %d", m.name(playerID), card.label(), ci))
+	m.addLog(m.tr(fmt.Sprintf("%s подбирает %s -> центр %d", m.name(playerID), card.label(), ci), fmt.Sprintf("%s matched %s -> center %d", m.name(playerID), card.label(), ci)))
 	handColor := m.cardColorForBonus(card, "")
 	centerColor := center.color
 	if handColor != "" && centerColor != "" && handColor == centerColor {
 		m.bonusLeft++
-		m.addLog(m.name(playerID) + " color match bonus! (+1 bonus place)")
+		m.addLog(m.tr(m.name(playerID)+" совпадение цвета! (+1 карта в центр)", m.name(playerID)+" color match bonus! (+1 bonus place)"))
 	}
 	m.pendingPlay(ci-1, card)
 	if len(m.hands[playerID]) == 0 {
@@ -699,7 +709,7 @@ func (m *dosMatch) doDMatch(playerID string, h1, h2, ci int, declNums []int) err
 	m.center[ci-1].matched = true
 	m.pendingPlay(ci-1, c1)
 	m.pendingPlay(ci-1, c2)
-	m.addLog(fmt.Sprintf("%s dmatch %s+%s -> center %d", m.name(playerID), c1.label(), c2.label(), ci))
+	m.addLog(m.tr(fmt.Sprintf("%s двойной матч %s+%s -> центр %d", m.name(playerID), c1.label(), c2.label(), ci), fmt.Sprintf("%s dmatch %s+%s -> center %d", m.name(playerID), c1.label(), c2.label(), ci)))
 	col1 := m.cardColorForBonus(c1, "")
 	col2 := m.cardColorForBonus(c2, "")
 	cc := center.color
@@ -710,7 +720,7 @@ func (m *dosMatch) doDMatch(playerID string, h1, h2, ci int, declNums []int) err
 				m.drawTo(p, 1)
 			}
 		}
-		m.addLog("DOUBLE COLOR MATCH! others +1 card, bonus place")
+		m.addLog(m.tr("ДВОЙНОЕ СОВПАДЕНИЕ ЦВЕТА! остальные берут по 1 карте, +1 в центр", "DOUBLE COLOR MATCH! others +1 card, bonus place"))
 	}
 	if len(m.hands[playerID]) == 0 {
 		m.over = true
@@ -774,12 +784,12 @@ func (m *dosMatch) cardNumSimple(c dosCard) (int, bool) {
 
 func (m *dosMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 	board := []string{}
-	if lang == i18n.RU {
-		board = append(board, fmt.Sprintf("DOS | ??????: %d | ?????: %d", len(m.deck), len(m.discard)))
+	ru := lang == i18n.RU
+	if ru {
+		board = append(board, fmt.Sprintf("DOS | Колода: %d | Сброс: %d", len(m.deck), len(m.discard)))
 	} else {
 		board = append(board, fmt.Sprintf("DOS | Deck: %d | Discard: %d", len(m.deck), len(m.discard)))
 	}
-	// center
 	centerParts := []string{}
 	for i, e := range m.center {
 		mark := ""
@@ -788,8 +798,8 @@ func (m *dosMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 		}
 		centerParts = append(centerParts, fmt.Sprintf("%d)%s%s", i+1, e.card.label(), mark))
 	}
-	if lang == i18n.RU {
-		board = append(board, "?????: "+strings.Join(centerParts, "  "))
+	if ru {
+		board = append(board, "Центр: "+strings.Join(centerParts, "  "))
 	} else {
 		board = append(board, "Center: "+strings.Join(centerParts, "  "))
 	}
@@ -800,17 +810,17 @@ func (m *dosMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 		if p == m.ActivePlayer() {
 			mark = "> "
 		}
-		if lang == i18n.RU {
-			board = append(board, fmt.Sprintf("%s%s: %d ????", mark, name, len(m.hands[p])))
+		if ru {
+			board = append(board, fmt.Sprintf("%s%s: %d карт", mark, name, len(m.hands[p])))
 		} else {
 			board = append(board, fmt.Sprintf("%s%s: %d cards", mark, name, len(m.hands[p])))
 		}
 	}
 	board = append(board, "")
 	hand := m.hands[playerID]
-	if lang == i18n.RU {
+	if ru {
 		board = append(board, "Ваша рука:")
-		board = append(board, "???? ????:")
+	} else {
 		board = append(board, "Your hand:")
 	}
 	cells := []string{}
@@ -822,46 +832,49 @@ func (m *dosMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 	status := ""
 	if m.over {
 		w := m.name(m.winner)
-		if lang == i18n.RU {
-			status = "???? ????????. ??????????: " + w
+		if ru {
+			status = "Игра окончена. Победитель: " + w
 		} else {
 			status = "Game over. Winner: " + w
 		}
 	} else if m.ActivePlayer() == playerID {
-		if lang == i18n.RU {
-			switch m.state {
-			case "bonus":
-				status = fmt.Sprintf("????? (%d): ??????? ????? ????? ?? ????, ????? ???????? ? ?????. ??? 'skip'.", m.bonusLeft)
-			case "mustplace":
-				status = "?????????? ???. ??????? ????? ????? ?? ????, ????? ???????? ?? ? ?????."
-			case "drawn":
-				status = "????? ?????. ???????: ???? ????? (2 1) ??? ??? ????? (1 3 2). ??? ????? ????? ? ?????."
-			default:
-				status = "??? ???: '???? ?????' (2 1) | '???? ???? ?????' (1 3 2) | draw | done | dos"
-			}
-		} else {
-			switch m.state {
-			case "bonus":
+		switch m.state {
+		case "bonus":
+			if ru {
+				status = fmt.Sprintf("Бонус (%d): введите номер карты, чтобы положить в центр, или 'skip'.", m.bonusLeft)
+			} else {
 				status = fmt.Sprintf("Bonus (%d): type a hand card number to place to center, or 'skip'.", m.bonusLeft)
-			case "mustplace":
+			}
+		case "mustplace":
+			if ru {
+				status = "Нет совпадения. Введите номер карты, чтобы положить её в центр."
+			} else {
 				status = "No match. Type a hand card number to place it into the center."
-			case "drawn":
+			}
+		case "drawn":
+			if ru {
+				status = "Взяли карту. Введите: рука центр (напр. 2 1) или рука рука центр (1 3 2). Либо номер карты для центра."
+			} else {
 				status = "Drew a card. Type: hand center (e.g. 2 1) or hand hand center (1 3 2). Or type a card number to place to center."
-			default:
+			}
+		default:
+			if ru {
+				status = "Ваш ход: 'рука центр' (2 1) | 'рука рука центр' (1 3 2) | взять | готово | dos"
+			} else {
 				status = "Your turn: 'hand center' (2 1) | 'hand hand center' (1 3 2) | draw | done | dos"
 			}
 		}
 	} else {
 		n := m.name(m.ActivePlayer())
-		if lang == i18n.RU {
-			status = "???: " + n
+		if ru {
+			status = "Ход: " + n
 		} else {
 			status = "Turn: " + n
 		}
 	}
 	prompt := "move> "
-	if lang == i18n.RU {
-		prompt = "???> "
+	if ru {
+		prompt = "ход> "
 	}
-		return protocol.GameState{Board: board, StatusLine: status, Prompt: prompt, YourTurn: m.ActivePlayer() == playerID && !m.over, GameOver: m.over, Winner: m.winner, Log: append([]string{}, m.log...), ActiveID: m.ActivePlayer()}
+	return protocol.GameState{Board: board, StatusLine: status, Prompt: prompt, YourTurn: m.ActivePlayer() == playerID && !m.over, GameOver: m.over, Winner: m.winner, Log: append([]string{}, m.log...), ActiveID: m.ActivePlayer()}
 }

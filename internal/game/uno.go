@@ -15,8 +15,8 @@ type UNOGame struct{}
 
 func (UNOGame) Info() Info {
 	return Info{ID: "uno", NameEN: "UNO", NameRU: "UNO", MinPlayers: 2, MaxPlayers: 6,
-		RulesEN: "Classic UNO (2-6). Match by color or value. Commands: 'play <n> [color]' (play card #n; wild/wild+4 need color: red/yellow/green/blue), 'draw', 'pass' (after draw). Action cards: Skip, Reverse, +2, Wild, Wild+4. You may also type just '3 red'. First to empty hand wins. Before the first move you can switch mode: 'mode classic' or 'mode flip'.",
-		RulesRU: "Классическое UNO (2-6). Совпадение по цвету или значению. Команды: 'play <n> [цвет]' (сыграть карту №n; для wild/wild+4 укажите цвет: red/yellow/green/blue), 'draw', 'pass' (после добора). Карты действий: Skip, Reverse, +2, Wild, Wild+4. Можно коротко: '3 red'. Побеждает тот, кто первым избавится от карт. До первого хода можно сменить режим: 'mode classic' или 'mode flip'."}
+		RulesEN: "Classic UNO (2-6). Match by color or value. Commands: 'play <n or W> [color]', 'draw', 'pass' (after draw). Wild cards (W, W+4, W+2, WDC) can be played by card number or by label: just 'W' or 'W red' / 'W красный'. If no color is given, the most common color in your hand is chosen automatically. Colors: red/yellow/green/blue (RU: красный/жёлтый/зелёный/синий, or к/ж/з/с). You can also type just '3 red'. Action cards: Skip, Reverse, +2, Wild, Wild+4. First to empty hand wins. Before the first move you can switch mode: 'mode classic' or 'mode flip'.",
+		RulesRU: "Классическое UNO (2-6). Совпадение по цвету или значению. Команды: 'play <номер или W> [цвет]', 'взять', 'пасс' (после добора). Дикие карты (W, W+4, W+2, WDC) можно сыграть по номеру или по названию: просто 'W' или 'W красный' / '3 красный'. Если цвет не указан, автоматически выбирается самый частый цвет в вашей руке. Цвета: красный/жёлтый/зелёный/синий (или к/ж/з/с; также red/yellow/green/blue). Можно коротко: '3 красный'. Карты действий: Skip, Reverse, +2, Wild, Wild+4. Побеждает тот, кто первым избавится от карт. До первого хода можно сменить режим: 'mode classic' или 'mode flip'."}
 }
 
 type unoColor string
@@ -56,25 +56,110 @@ func unoColorName(c unoColor, lang i18n.Lang) string {
 }
 
 func unoParseColor(s string) (unoColor, bool) {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "r", "red", "к", "красный":
+	s = strings.ToLower(strings.TrimSpace(s))
+	switch {
+	case s == "r" || s == "red" || s == "к" || s == "кр" || strings.HasPrefix(s, "крас"):
 		return ur, true
-	case "y", "yellow", "ж", "жёлтый", "желтый":
+	case s == "y" || s == "yellow" || s == "ж" || strings.HasPrefix(s, "жёлт") || strings.HasPrefix(s, "желт"):
 		return uy, true
-	case "g", "green", "з", "зелёный", "зеленый":
+	case s == "g" || s == "green" || s == "з" || strings.HasPrefix(s, "зелён") || strings.HasPrefix(s, "зелен"):
 		return ug, true
-	case "b", "blue", "с", "синий":
+	case s == "b" || s == "blue" || s == "с" || strings.HasPrefix(s, "син"):
 		return ub, true
-	case "p", "pink", "розовый":
+	case s == "p" || s == "pink" || s == "р" || strings.HasPrefix(s, "розов"):
 		return up, true
-	case "t", "teal", "бирюзовый":
+	case s == "t" || s == "teal" || strings.HasPrefix(s, "бирюз"):
 		return ut, true
-	case "o", "orange", "оранжевый":
+	case s == "o" || s == "orange" || strings.HasPrefix(s, "оранж"):
 		return uo, true
-	case "u", "purple", "фиолетовый":
+	case s == "u" || s == "purple" || s == "purp" || s == "ф" || strings.HasPrefix(s, "фиолет"):
 		return uu, true
 	}
 	return "", false
+}
+
+func unoWildValue(s string) (unoVal, bool) {
+	switch s {
+	case "w", "wild", "дикая", "джокер":
+		return "W", true
+	case "w+4", "wild+4", "+4":
+		return "W+4", true
+	case "w+2", "wild+2":
+		return "W+2", true
+	case "wdc", "wilddc":
+		return "WDC", true
+	}
+	return "", false
+}
+
+func unoFindCard(hand []unoCard, token string) (int, bool) {
+	if n, err := strconv.Atoi(token); err == nil {
+		if n >= 1 && n <= len(hand) {
+			return n, true
+		}
+		// Fallback: a bare value like "5" may refer to the card's face value.
+		for i, c := range hand {
+			if string(c.v) == token || string(c.v) == "W"+token {
+				return i + 1, true
+			}
+		}
+		return 0, false
+	}
+	want, ok := unoWildValue(token)
+	if !ok {
+		return 0, false
+	}
+	for i, c := range hand {
+		if c.c == uw && string(c.v) == string(want) {
+			return i + 1, true
+		}
+	}
+	if want == "W" {
+		for i, c := range hand {
+			if c.c == uw {
+				return i + 1, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func (m *unoMatch) normalizeChosen(c unoColor) unoColor {
+	if m.mode == "flip" && m.side == "dark" {
+		if v, ok := map[unoColor]unoColor{ur: up, uy: ut, ug: uo, ub: uu}[c]; ok {
+			return v
+		}
+	} else if v, ok := map[unoColor]unoColor{up: ur, ut: uy, uo: ug, uu: ub}[c]; ok {
+		return v
+	}
+	return c
+}
+
+func (m *unoMatch) autoColor(pid string) unoColor {
+	counts := map[unoColor]int{}
+	order := []unoColor{ur, uy, ug, ub, up, ut, uo, uu}
+	for _, c := range m.hands[pid] {
+		f := m.face(c)
+		if f.c != uw {
+			counts[f.c]++
+		}
+	}
+	best, bestN := unoColor(""), 0
+	for _, col := range order {
+		if n := counts[col]; n > bestN {
+			best, bestN = col, n
+		}
+	}
+	if best == "" {
+		best = m.effColor()
+	}
+	if best == "" || best == uw {
+		if m.mode == "flip" && m.side == "dark" {
+			return up
+		}
+		return ur
+	}
+	return m.normalizeChosen(best)
 }
 
 func (c unoCard) label() string {
@@ -394,7 +479,7 @@ func (m *unoMatch) HandleMove(playerID, move string) error {
 	m.setup = false
 
 	switch parts[0] {
-	case "draw", "d", "take":
+	case "draw", "d", "take", "взять", "добор":
 		if m.drawn != 0 {
 			return fmt.Errorf("already drew")
 		}
@@ -409,7 +494,7 @@ func (m *unoMatch) HandleMove(playerID, move string) error {
 			m.log = m.log[:8]
 		}
 		return nil
-	case "pass":
+	case "pass", "пасс":
 		if m.drawn == 0 {
 			return fmt.Errorf("draw first")
 		}
@@ -417,63 +502,51 @@ func (m *unoMatch) HandleMove(playerID, move string) error {
 		m.turn = m.next()
 		return nil
 	case "play", "p":
-		if len(parts) < 2 {
-			return fmt.Errorf("use: play <n> [color]")
+		return m.playCards(playerID, parts[1:])
+	default:
+		if _, ok := unoFindCard(m.hands[playerID], parts[0]); ok {
+			return m.playCards(playerID, parts)
 		}
-		n, err := strconv.Atoi(parts[1])
-		if err != nil || n < 1 || n > len(m.hands[playerID]) {
-			return fmt.Errorf("bad card number")
-		}
-		card := m.hands[playerID][n-1]
-		f := m.face(card)
-		if m.drawn != 0 && n != m.drawn {
-			return fmt.Errorf("after draw you may only play the drawn card or pass")
-		}
-		var chosen unoColor
-		if f.c == uw {
-			if len(parts) < 3 {
-				return fmt.Errorf("choose color: play %d red/yellow/green/blue", n)
-			}
-			c, ok := unoParseColor(parts[2])
-			if !ok {
+		return fmt.Errorf("commands: play <n or W> [color], draw, pass")
+	}
+}
+
+func (m *unoMatch) playCards(playerID string, parts []string) error {
+	if len(parts) == 0 {
+		return fmt.Errorf("use: play <n or W> [color]")
+	}
+	n, ok := unoFindCard(m.hands[playerID], parts[0])
+	if !ok {
+		return fmt.Errorf("bad card number or card name")
+	}
+	card := m.hands[playerID][n-1]
+	f := m.face(card)
+	if m.drawn != 0 && n != m.drawn {
+		return fmt.Errorf("after draw you may only play the drawn card or pass")
+	}
+	var chosen unoColor
+	if f.c == uw {
+		if len(parts) > 1 {
+			c, ok := unoParseColor(parts[1])
+			if !ok || (m.mode == "classic" && (c == up || c == ut || c == uo || c == uu)) {
 				return fmt.Errorf("bad color")
 			}
-			if m.mode == "flip" && m.side == "dark" {
-				if c == ur || c == uy || c == ug || c == ub {
-					mp := map[unoColor]unoColor{ur: up, uy: ut, ug: uo, ub: uu}
-					c = mp[c]
-				}
-			} else {
-				if c == up || c == ut || c == uo || c == uu {
-					mp := map[unoColor]unoColor{up: ur, ut: uy, uo: ug, uu: ub}
-					c = mp[c]
-				}
-			}
-			chosen = c
+			chosen = m.normalizeChosen(c)
+		} else {
+			chosen = m.autoColor(playerID)
 		}
-		if !m.playable(card) {
-			return fmt.Errorf("card doesn't match")
-		}
-		hand := m.hands[playerID]
-		m.hands[playerID] = append(hand[:n-1], hand[n:]...)
-		m.drawn = 0
-		m.applyEffect(playerID, card, chosen)
-		if len(m.log) > 8 {
-			m.log = m.log[:8]
-		}
-		return nil
-	default:
-		_, err := strconv.Atoi(parts[0])
-		if err == nil {
-			newMove := "play " + parts[0]
-			if len(parts) > 1 {
-				newMove += " " + parts[1]
-			}
-			return m.HandleMove(playerID, newMove)
-		}
-		_ = err
-		return fmt.Errorf("commands: play <n> [color], draw, pass")
 	}
+	if !m.playable(card) {
+		return fmt.Errorf("card doesn't match")
+	}
+	hand := m.hands[playerID]
+	m.hands[playerID] = append(hand[:n-1], hand[n:]...)
+	m.drawn = 0
+	m.applyEffect(playerID, card, chosen)
+	if len(m.log) > 8 {
+		m.log = m.log[:8]
+	}
+	return nil
 }
 
 func (m *unoMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
@@ -545,9 +618,9 @@ func (m *unoMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 			}
 		} else {
 			if lang == i18n.RU {
-				status = "Ваш ход: play <n> [цвет] / draw (или mode flip до первого хода)"
+				status = "Ваш ход: play <номер или W> [цвет] / взять (или mode flip до первого хода)"
 			} else {
-				status = "Your turn: play <n> [color] / draw (or 'mode flip' before first move)"
+				status = "Your turn: play <n or W> [color] / draw (or 'mode flip' before first move)"
 			}
 		}
 	} else {

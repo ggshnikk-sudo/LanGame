@@ -106,6 +106,10 @@ const (
 	ErrAddressEmpty        Key = "err_address_empty"
 	ErrModViewMissing      Key = "err_mod_view_missing"
 	ErrModViewInvalid      Key = "err_mod_view_invalid"
+	ErrUnoBadCard          Key = "err_uno_bad_card"
+	ErrUnoBadColor         Key = "err_uno_bad_color"
+	ErrUnoNoMatch          Key = "err_uno_no_match"
+	ErrUnoCommands         Key = "err_uno_commands"
 )
 
 var en = map[Key]string{
@@ -205,6 +209,10 @@ var en = map[Key]string{
 	ErrAddressEmpty:       "address is empty",
 	ErrModViewMissing:     "mod error: view() missing",
 	ErrModViewInvalid:     "mod error: view() must return table",
+	ErrUnoBadCard:         "no such card (use card number or W)",
+	ErrUnoBadColor:        "bad color (red/yellow/green/blue)",
+	ErrUnoNoMatch:         "card doesn't match the top card",
+	ErrUnoCommands:        "commands: play <n or W> [color], draw, pass",
 }
 
 var ru = map[Key]string{
@@ -304,6 +312,10 @@ var ru = map[Key]string{
 	ErrAddressEmpty:       "адрес не указан",
 	ErrModViewMissing:     "ошибка мода: нет view()",
 	ErrModViewInvalid:     "ошибка мода: view() должен вернуть таблицу",
+	ErrUnoBadCard:         "нет такой карты (укажите номер или W)",
+	ErrUnoBadColor:        "неверный цвет (красный/жёлтый/зелёный/синий)",
+	ErrUnoNoMatch:         "карта не подходит к верхней карте",
+	ErrUnoCommands:        "команды: play <номер или W> [цвет], взять, пасс",
 }
 
 func T(lang Lang, key Key) string {

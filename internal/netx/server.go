@@ -46,6 +46,11 @@ func gameErrorKey(err error) i18n.Key {
 		"cell is flagged":                                 i18n.ErrInvalidAction,
 		"row and column must be numbers":                  i18n.ErrInvalidAction,
 		"cell out of range":                               i18n.ErrInvalidAction,
+		"bad card number or card name":                    i18n.ErrUnoBadCard,
+		"bad color":                                       i18n.ErrUnoBadColor,
+		"card doesn't match":                              i18n.ErrUnoNoMatch,
+		"commands: play <n or W> [color], draw, pass":     i18n.ErrUnoCommands,
+		"use: play <n or W> [color]":                      i18n.ErrUnoCommands,
 	}
 	if key, ok := keys[text]; ok {
 		return key
@@ -53,7 +58,7 @@ func gameErrorKey(err error) i18n.Key {
 	if len(text) > 10 && text[:10] == "cooldown: " {
 		return i18n.ErrInvalidAction
 	}
-	return i18n.ErrInvalidAction
+	return ""
 }
 
 type Server struct {
@@ -299,7 +304,7 @@ func (s *Server) handleAction(playerID, move string) {
 		return
 	}
 	if err := s.match.HandleMove(playerID, move); err != nil {
-		s.sendErrorLocked(s.clients[playerID], gameErrorKey(err))
+		s.sendGameErrorLocked(s.clients[playerID], err)
 		return
 	}
 	s.broadcastStateLocked()
@@ -459,9 +464,27 @@ func (s *Server) sendGamesLocked(c *serverClient) {
 	s.enqueue(c, msg)
 }
 
+func (s *Server) sendGameErrorLocked(c *serverClient, err error) {
+	if key := gameErrorKey(err); key != "" {
+		s.sendErrorLocked(c, key)
+		return
+	}
+	if c == nil {
+		return
+	}
+	msg, encErr := protocol.Encode(protocol.MsgError, protocol.ErrorMsg{Text: err.Error()})
+	if encErr != nil {
+		return
+	}
+	s.enqueue(c, msg)
+}
+
 func (s *Server) sendErrorLocked(c *serverClient, key i18n.Key) {
 	if c == nil {
 		return
+	}
+	if key == "" {
+		key = i18n.ErrInvalidAction
 	}
 	lang := s.lang
 	if c != nil && c.lang != "" {

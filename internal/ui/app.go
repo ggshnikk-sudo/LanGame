@@ -862,7 +862,7 @@ func (m Model) viewGame(b *strings.Builder) {
 	b.WriteString("\n" + m.state.StatusLine + "\n")
 	if m.state.GameID == "minesweeper" && m.minesweeperStarted() && !m.state.GameOver {
 				if m.lang == i18n.RU {
-			b.WriteString(fmt.Sprintf("??????: ?????? %d, ??????? %d\n", m.msY+1, m.msX+1))
+			b.WriteString(fmt.Sprintf("Курсор: строка %d, столбец %d\n", m.msY+1, m.msX+1))
 		} else {
 			b.WriteString(fmt.Sprintf("Cursor: row %d, col %d\n", m.msY+1, m.msX+1))
 		}

@@ -165,7 +165,7 @@ func (m *seaBattleMatch) View(playerID string, lang i18n.Lang) protocol.GameStat
 		board = append(board, fmt.Sprintf("  %d %s  %d %s", y+1, strings.Join(left," "), y+1, strings.Join(right," ")))
 	}
 	you := "Your sea"; foe := "Enemy"
-	if lang == i18n.RU { you = "???? ????"; foe = "????" }
+	if lang == i18n.RU { you = "Ваше море"; foe = "Враг" }
 	board = append([]string{fmt.Sprintf("  %s           %s", you, foe)}, board...)
 	status := ""
 	if m.over {
