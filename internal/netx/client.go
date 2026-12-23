@@ -17,23 +17,32 @@ type Client struct {
 }
 
 func NormalizeAddr(addr string, defaultPort string) (string, error) {
+	// remove common invisible chars and spaces
 	addr = strings.TrimSpace(addr)
+	addr = strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, addr)
 	addr = strings.TrimPrefix(addr, "tcp://")
+	addr = strings.TrimPrefix(addr, "TCP://")
 	addr = strings.TrimPrefix(addr, "http://")
 	addr = strings.TrimPrefix(addr, "https://")
 	addr = strings.Trim(addr, "/")
+	addr = strings.ReplaceAll(addr, ",", ":")
+	addr = strings.ReplaceAll(addr, ";", ":")
 	if addr == "" {
 		return "", fmt.Errorf("address is empty")
 	}
-	// If user pasted host + space + port
-	if strings.Count(addr, " ") == 1 && !strings.Contains(addr, "[") {
-		parts := strings.Fields(addr)
-		if len(parts) == 2 && !strings.Contains(parts[0], ":") {
-			addr = net.JoinHostPort(parts[0], parts[1])
-		}
-	}
+
 	host, port, err := net.SplitHostPort(addr)
 	if err == nil {
+		host = strings.TrimSpace(host)
+		port = strings.TrimSpace(port)
 		if host == "" {
 			host = "127.0.0.1"
 		}
@@ -42,20 +51,23 @@ func NormalizeAddr(addr string, defaultPort string) (string, error) {
 		}
 		return net.JoinHostPort(host, port), nil
 	}
+
 	// No port provided (common case: raw IP like 26.x.x.x)
-	if strings.Contains(err.Error(), "missing port") {
-		trimmed := strings.Trim(addr, "[]")
-		if strings.Contains(trimmed, ":") {
-			// likely IPv6 without brackets
-			return net.JoinHostPort(trimmed, defaultPort), nil
-		}
+	trimmed := strings.Trim(addr, "[]")
+	if strings.Count(trimmed, ":") > 1 {
+		// likely IPv6 without brackets/port
 		return net.JoinHostPort(trimmed, defaultPort), nil
 	}
-	// Bare host:port-ish but SplitHostPort failed differently; try adding default port
-	if !strings.Contains(addr, ":") {
-		return net.JoinHostPort(addr, defaultPort), nil
+	// host only (no colon) or malformed
+	if !strings.Contains(trimmed, ":") {
+		return net.JoinHostPort(trimmed, defaultPort), nil
 	}
-	return "", err
+	// one colon but SplitHostPort failed (e.g. bad format) - try host:port split manually
+	parts := strings.SplitN(trimmed, ":", 2)
+	if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+		return net.JoinHostPort(parts[0], parts[1]), nil
+	}
+	return "", fmt.Errorf("invalid address: %s", addr)
 }
 
 func Dial(addr string) (*Client, error) {

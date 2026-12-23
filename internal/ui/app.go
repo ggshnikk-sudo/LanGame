@@ -483,8 +483,8 @@ func (m Model) updateJoinSetup(key string) (tea.Model, tea.Cmd) {
 		m.screen = screenLobbyJoin
 		return m, listenNet(client.In, client.Done)
 	default:
-		if len(key) == 1 && len(m.input) < 64 {
-			m.input += key
+		if isTextInput(key) {
+			m.input = appendInput(m.input, key, 64)
 		}
 	}
 	return m, nil
@@ -677,6 +677,27 @@ func (m *Model) closeNet() {
 	m.remoteGames = nil
 }
 
+
+func isTextInput(key string) bool {
+	if key == "" { return false }
+	if len(key) == 1 { return true }
+	// allow paste (multi-char) but block named keys
+	blocked := []string{"up","down","left","right","enter","esc","tab","backspace","home","end","pgup","pgdown","delete","ctrl+","alt+","shift+"}
+	lk := strings.ToLower(key)
+	for _, b := range blocked {
+		if lk == b || strings.HasPrefix(lk, b) { return false }
+	}
+	return true
+}
+
+func appendInput(current, key string, max int) string {
+	for _, r := range key {
+		if r < 32 || r == 127 { continue }
+		if len([]rune(current)) >= max { break }
+		current += string(r)
+	}
+	return current
+}
 func (m Model) View() string {
 	var b strings.Builder
 	title := lipgloss.NewStyle().Bold(true).Render(i18n.T(m.lang, i18n.AppTitle))
