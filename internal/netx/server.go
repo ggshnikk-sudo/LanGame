@@ -74,6 +74,7 @@ type Server struct {
 type serverClient struct {
 	id   string
 	name string
+	lang i18n.Lang
 	conn net.Conn
 	out  chan []byte
 }
@@ -190,7 +191,7 @@ func (s *Server) handleMessage(c *serverClient, env protocol.Envelope) {
 			s.sendError(c, i18n.ErrInvalidHello)
 			return
 		}
-		s.join(c, hello.Name)
+		s.join(c, hello.Name, i18n.Lang(hello.Lang))
 	case protocol.MsgStart:
 		req, err := protocol.DecodeData[protocol.StartRequest](env)
 		if err != nil {
@@ -219,12 +220,16 @@ func (s *Server) handleMessage(c *serverClient, env protocol.Envelope) {
 	}
 }
 
-func (s *Server) join(c *serverClient, name string) {
+func (s *Server) join(c *serverClient, name string, lang i18n.Lang) {
 	s.mu.Lock()
 	if c.id != "" {
 		s.mu.Unlock()
 		return
 	}
+	if lang == "" {
+		lang = s.lang
+	}
+	c.lang = lang
 	s.nextID++
 	c.id = fmt.Sprintf("p%d", s.nextID)
 	if name == "" {
@@ -246,6 +251,7 @@ func (s *Server) join(c *serverClient, name string) {
 	welcome, _ := protocol.Encode(protocol.MsgWelcome, protocol.Welcome{PlayerID: c.id})
 	s.enqueue(c, welcome)
 	s.sendGamesLocked(c)
+	s.syncMatchLangLocked()
 	s.broadcastLobbyLocked()
 	s.mu.Unlock()
 }
@@ -278,6 +284,7 @@ func (s *Server) startGame(playerID, gameID string) {
 	s.match = match
 	s.matchGen++
 	gen := s.matchGen
+	s.syncMatchLangLocked()
 	s.broadcastStateLocked()
 	if ticker, ok := match.(game.Ticker); ok {
 		go s.tickLoop(gen, ticker)
@@ -408,7 +415,11 @@ func (s *Server) broadcastStateLocked() {
 		if !ok {
 			continue
 		}
-		view := s.match.View(id, s.lang)
+		lang := c.lang
+		if lang == "" {
+			lang = s.lang
+		}
+		view := s.match.View(id, lang)
 		msg, err := protocol.Encode(protocol.MsgState, view)
 		if err != nil {
 			continue
@@ -452,11 +463,36 @@ func (s *Server) sendErrorLocked(c *serverClient, key i18n.Key) {
 	if c == nil {
 		return
 	}
-	msg, err := protocol.Encode(protocol.MsgError, protocol.ErrorMsg{Key: errKey(key), Text: i18n.T(s.lang, key)})
+	lang := s.lang
+	if c != nil && c.lang != "" {
+		lang = c.lang
+	}
+	msg, err := protocol.Encode(protocol.MsgError, protocol.ErrorMsg{Key: errKey(key), Text: i18n.T(lang, key)})
 	if err != nil {
 		return
 	}
 	s.enqueue(c, msg)
+}
+
+// syncMatchLangLocked picks a shared word/content language for language-aware matches.
+func (s *Server) syncMatchLangLocked() {
+	if s.match == nil {
+		return
+	}
+	ls, ok := s.match.(game.LangSetter)
+	if !ok {
+		return
+	}
+	lang := s.lang
+	if lang != i18n.RU {
+		for _, c := range s.clients {
+			if c.lang == i18n.RU {
+				lang = i18n.RU
+				break
+			}
+		}
+	}
+	ls.SetLang(lang)
 }
 
 func (s *Server) enqueue(c *serverClient, msg []byte) {
@@ -469,6 +505,10 @@ func (s *Server) enqueue(c *serverClient, msg []byte) {
 func (s *Server) SetLang(lang i18n.Lang) {
 	s.mu.Lock()
 	s.lang = lang
+	if s.clients[s.hostID] != nil {
+		s.clients[s.hostID].lang = lang
+	}
+	s.syncMatchLangLocked()
 	if s.match == nil {
 		s.broadcastLobbyLocked()
 	} else {

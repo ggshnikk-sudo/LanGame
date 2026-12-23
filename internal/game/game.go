@@ -55,6 +55,11 @@ type Ticker interface {
 	Tick(now time.Time) bool
 }
 
+// LangSetter is implemented by matches whose content depends on UI language.
+type LangSetter interface {
+	SetLang(lang i18n.Lang)
+}
+
 type Game interface {
 	Info() Info
 	NewMatch(playerIDs []string, names map[string]string) (Match, error)
@@ -103,6 +108,16 @@ func (r *Registry) IDs() []string {
 	out := append([]string{}, r.order...)
 	sort.Strings(out)
 	return out
+}
+
+func (r *Registry) SetLang(lang i18n.Lang) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, g := range r.games {
+		if ls, ok := g.(LangSetter); ok {
+			ls.SetLang(lang)
+		}
+	}
 }
 
 func ValidatePlayerCount(g Game, n int) error {

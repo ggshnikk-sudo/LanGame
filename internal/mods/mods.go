@@ -134,9 +134,12 @@ type luaGame struct {
 	info  game.Info
 	state *lua.LState
 	def   *lua.LTable
+	lang  i18n.Lang
 }
 
 func (g *luaGame) Info() game.Info { return g.info }
+
+func (g *luaGame) SetLang(lang i18n.Lang) { g.lang = lang }
 
 func (g *luaGame) NewMatch(playerIDs []string, names map[string]string) (game.Match, error) {
 	fn := g.def.RawGetString("new_match")
@@ -150,6 +153,9 @@ func (g *luaGame) NewMatch(playerIDs []string, names map[string]string) (game.Ma
 	nameTbl := g.state.NewTable()
 	for k, v := range names {
 		nameTbl.RawSetString(k, lua.LString(v))
+	}
+	if g.lang != "" {
+		g.def.RawSetString("lang", lua.LString(string(g.lang)))
 	}
 	if err := withTimeout(g.state, func() error {
 		return g.state.CallByParam(lua.P{Fn: fn, NRet: 2, Protect: true}, players, nameTbl)
@@ -174,7 +180,23 @@ type luaMatch struct {
 	gameName game.Info
 	state    *lua.LState
 	tbl      *lua.LTable
+	lang     i18n.Lang
 	lastTick time.Time
+}
+
+func (m *luaMatch) SetLang(lang i18n.Lang) {
+	if m.tbl == nil {
+		return
+	}
+	m.lang = lang
+	m.tbl.RawSetString("lang", lua.LString(string(lang)))
+	fn := m.tbl.RawGetString("set_lang")
+	if fn.Type() != lua.LTFunction {
+		return
+	}
+	_ = withTimeout(m.state, func() error {
+		return m.state.CallByParam(lua.P{Fn: fn, NRet: 0, Protect: true}, m.tbl, lua.LString(string(lang)))
+	})
 }
 
 func (m *luaMatch) Tick(now time.Time) bool {

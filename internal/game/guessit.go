@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"langame/internal/i18n"
@@ -13,9 +14,9 @@ import (
 type GuessItGame struct{}
 
 func (GuessItGame) Info() Info {
-	return Info{ID: "guessit", NameEN: "Guess It", NameRU: "Угадай слово", MinPlayers: 2, MaxPlayers: 2,
+	return Info{ID: "guessit", NameEN: "Guess It", NameRU: "Угадай слово (Крокодил)", MinPlayers: 2, MaxPlayers: 2,
 		RulesEN: "2 players: one describes a secret word, the other guesses. Describer sees the word and forbidden words.\nDescriber: type a clue (forbidden words are masked with ***). 'skip' to change word (max 2).\nGuesser: type your guess. A correct guess gives +1 point. Describer gets +1 if no skip was used in that round. Roles swap each round. First to 5 wins.",
-		RulesRU: "2 игрока: один описывает секретное слово, другой угадывает. Описывающий видит слово и запретные слова.\nОписывающий: просто напишите подсказку (запретные слова маскируются ***). 'skip' — сменить слово (макс. 2).\nУгадывающий: просто напишите ответ. Верный ответ даёт +1 очко. Описывающий получает +1, если не использовал skip в раунде. Роли меняются каждый раунд. Первый до 5 — победил."}
+		RulesRU: "2 игрока: один объясняет секретное слово, другой угадывает. Объясняющий видит слово и запретные слова.\nОбъясняющий: просто напишите подсказку (запретные слова маскируются ***). 'skip' или 'пропуск' — сменить слово (макс. 2).\nУгадывающий: просто напишите ответ. Верный ответ даёт +1 очко. Объясняющий получает +1, если не пропускал слово в этом раунде. Роли меняются каждый раунд. Первый до 5 — победил."}
 }
 
 type guessWord struct {
@@ -50,7 +51,7 @@ var guessBankEN = []guessWord{
 var guessBankRU = []guessWord{
 	{word: "яблоко", forbidden: []string{"фрукт", "красное", "дерево", "сад"}, cat: "еда"},
 	{word: "футбол", forbidden: []string{"мяч", "гол", "поле", "команда"}, cat: "спорт"},
-	{word: "самолёт", forbidden: []string{"летать", "небо", "пилот", "аэропорт"}, cat: "путешествия"},
+	{word: "самолёт", forbidden: []string{"летать", "небо", "пилот", "аэропорт"}, cat: "транспорт"},
 	{word: "гитара", forbidden: []string{"музыка", "струны", "играть", "инструмент"}, cat: "музыка"},
 	{word: "врач", forbidden: []string{"больница", "лекарство", "болезнь", "пациент"}, cat: "профессия"},
 	{word: "пицца", forbidden: []string{"сыр", "италия", "кусок", "печь"}, cat: "еда"},
@@ -68,11 +69,32 @@ var guessBankRU = []guessWord{
 	{word: "машина", forbidden: []string{"ехать", "дорога", "колесо", "двигатель"}, cat: "транспорт"},
 	{word: "собака", forbidden: []string{"питомец", "лаять", "животное", "щенок"}, cat: "животное"},
 	{word: "гора", forbidden: []string{"высоко", "снег", "вершина", "подниматься"}, cat: "природа"},
+	{word: "крокодил", forbidden: []string{"река", "зубы", "зелёный", "ящер"}, cat: "животное"},
+	{word: "баскетбол", forbidden: []string{"мяч", "кольцо", "корзина", "спорт"}, cat: "спорт"},
+	{word: "гитарист", forbidden: []string{"гитара", "концерт", "музыка", "сцена"}, cat: "профессия"},
+	{word: "холодильник", forbidden: []string{"еда", "мороз", "кухня", "дверца"}, cat: "техника"},
+	{word: "корона", forbidden: []string{"царь", "голова", "золото", "монарх"}, cat: "предмет"},
+	{word: "парашют", forbidden: []string{"прыгать", "небо", "самолёт", "купол"}, cat: "транспорт"},
+	{word: "шоколад", forbidden: []string{"какао", "сладкий", "плитка", "конфета"}, cat: "еда"},
+	{word: "библиотека", forbidden: []string{"книга", "читать", "полки", "тишина"}, cat: "место"},
+	{word: "пожарный", forbidden: []string{"огонь", "машина", "шлем", "тушить"}, cat: "профессия"},
+	{word: "зеркало", forbidden: []string{"отражение", "стекло", "смотреть", "ванная"}, cat: "предмет"},
+	{word: "снеговик", forbidden: []string{"зима", "снег", "морковка", "шапка"}, cat: "природа"},
+	{word: "театр", forbidden: []string{"сцена", "актёр", "спектакль", "билет"}, cat: "место"},
+	{word: "велосипед", forbidden: []string{"колесо", "педали", "кататься", "руль"}, cat: "транспорт"},
+	{word: "сова", forbidden: []string{"птица", "ночь", "глаза", "лес"}, cat: "животное"},
+	{word: "арбуз", forbidden: []string{"полосатый", "лето", "сладкий", "косточки"}, cat: "еда"},
+	{word: "зонт", forbidden: []string{"дождь", "погода", "ручка", "капли"}, cat: "предмет"},
+	{word: "космонавт", forbidden: []string{"ракета", "космос", "шлем", "планета"}, cat: "профессия"},
+	{word: "шахматы", forbidden: []string{"доска", "фигуры", "ход", "король"}, cat: "игры"},
+	{word: "аквариум", forbidden: []string{"рыба", "вода", "стекло", "дома"}, cat: "предмет"},
+	{word: "праздник", forbidden: []string{"подарки", "веселье", "даты", "гости"}, cat: "событие"},
 }
 
 type guessItMatch struct {
 	players    [2]string
 	names      map[string]string
+	lang       i18n.Lang
 	describer  int
 	round      int
 	word       guessWord
@@ -90,7 +112,7 @@ func (GuessItGame) NewMatch(playerIDs []string, names map[string]string) (Match,
 	if err := ValidatePlayerCount(GuessItGame{}, len(playerIDs)); err != nil {
 		return nil, err
 	}
-	m := &guessItMatch{names: names, score: map[string]int{}, used: map[int]bool{}}
+	m := &guessItMatch{names: names, lang: i18n.EN, score: map[string]int{}, used: map[int]bool{}}
 	copy(m.players[:], playerIDs)
 	for _, p := range m.players {
 		m.score[p] = 0
@@ -100,15 +122,29 @@ func (GuessItGame) NewMatch(playerIDs []string, names map[string]string) (Match,
 	return m, nil
 }
 
+func (m *guessItMatch) SetLang(lang i18n.Lang) {
+	if m.lang == lang && m.word.word != "" {
+		return
+	}
+	m.lang = lang
+	m.used = map[int]bool{}
+	if !m.over {
+		m.clues = nil
+		m.roundSkips = 0
+		m.pickWord()
+	}
+}
+
+func (m *guessItMatch) tr(ru, en string) string {
+	if m.lang == i18n.RU {
+		return ru
+	}
+	return en
+}
+
 func (m *guessItMatch) bank() []guessWord {
-	// pick bank based on names/lang heuristic? default EN+RU mix not ideal.
-	// Use RU bank if any name has Cyrillic, else EN.
-	for _, p := range m.players {
-		for _, r := range m.names[p] {
-			if r >= 'А' && r <= 'я' {
-				return guessBankRU
-			}
-		}
+	if m.lang == i18n.RU {
+		return guessBankRU
 	}
 	return guessBankEN
 }
@@ -126,7 +162,9 @@ func (m *guessItMatch) pickWord() {
 	m.word = b[idx]
 	m.clues = nil
 	m.roundSkips = 0
-	m.addLog(fmt.Sprintf("Round %d: %s describes", m.round, m.name(m.players[m.describer])))
+	m.addLog(m.tr(
+		fmt.Sprintf("Раунд %d: объясняет %s", m.round, m.name(m.players[m.describer])),
+		fmt.Sprintf("Round %d: %s describes", m.round, m.name(m.players[m.describer]))))
 }
 
 func (m *guessItMatch) name(pid string) string {
@@ -148,37 +186,72 @@ func (m *guessItMatch) ActivePlayer() string {
 	if m.over {
 		return ""
 	}
-	// both can act: describer gives clue, guesser guesses. But to keep turn system simple:
 	return m.guesserID()
 }
 func (m *guessItMatch) IsOver() bool { return m.over }
 
+func foldRune(r rune) rune {
+	r = unicode.ToLower(r)
+	if r == 'ё' {
+		return 'е'
+	}
+	return r
+}
+
 func normalizeGuess(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	repl := strings.NewReplacer("ё", "е", ".", "", ",", "", "!", "", "?", "", "\"", "", "'", "")
-	s = repl.Replace(s)
-	return strings.Join(strings.Fields(s), " ")
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(foldRune(r))
+		} else if unicode.IsSpace(r) {
+			b.WriteRune(' ')
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
 }
 
 func maskForbidden(text string, forbidden []string) string {
-	out := text
-	lower := strings.ToLower(out)
+	runes := []rune(text)
+	folded := make([]rune, len(runes))
+	for i, r := range runes {
+		folded[i] = foldRune(r)
+	}
+	masked := make([]bool, len(runes))
 	for _, f := range forbidden {
-		f = strings.ToLower(strings.TrimSpace(f))
-		if f == "" {
+		fr := []rune(normalizeGuess(f))
+		if len(fr) == 0 {
 			continue
 		}
-		// simple case-insensitive replace
-		for {
-			idx := strings.Index(strings.ToLower(out), f)
-			if idx < 0 {
-				break
+		for i := 0; i+len(fr) <= len(folded); i++ {
+			ok := true
+			for j := range fr {
+				if folded[i+j] != fr[j] {
+					ok = false
+					break
+				}
 			}
-			out = out[:idx] + "***" + out[idx+len(f):]
+			if ok {
+				for j := i; j < i+len(fr); j++ {
+					masked[j] = true
+				}
+				i += len(fr) - 1
+			}
 		}
-		_ = lower
 	}
-	return out
+	var b strings.Builder
+	inMask := false
+	for i, r := range runes {
+		if masked[i] {
+			if !inMask {
+				b.WriteString("***")
+				inMask = true
+			}
+		} else {
+			b.WriteRune(r)
+			inMask = false
+		}
+	}
+	return b.String()
 }
 
 func (m *guessItMatch) HandleMove(playerID, move string) error {
@@ -193,24 +266,24 @@ func (m *guessItMatch) HandleMove(playerID, move string) error {
 	parts := strings.Fields(low)
 	cmd := parts[0]
 
-	// describer actions
 	if playerID == m.describerID() {
-		if cmd == "skip" || cmd == "пропуск" {
+		if cmd == "skip" || cmd == "пропуск" || cmd == "следующее" {
 			if m.skips >= 2 {
 				return fmt.Errorf("no skips left")
 			}
 			m.skips++
 			m.roundSkips++
-			m.addLog(m.name(playerID) + " skipped the word")
+			m.addLog(m.tr(
+				m.name(playerID)+" пропустил слово",
+				m.name(playerID)+" skipped the word"))
 			m.pickWord()
 			return nil
 		}
-		// treat as clue
 		text := raw
-		if cmd == "say" || cmd == "clue" {
+		if cmd == "say" || cmd == "clue" || cmd == "подсказка" {
 			text = strings.TrimSpace(raw[len(parts[0]):])
 		}
-		if text == "" {
+		if strings.TrimSpace(text) == "" {
 			return fmt.Errorf("type a clue")
 		}
 		forbidden := append([]string{}, m.word.forbidden...)
@@ -221,13 +294,12 @@ func (m *guessItMatch) HandleMove(playerID, move string) error {
 		return nil
 	}
 
-	// guesser actions
 	if playerID == m.guesserID() {
 		guess := raw
-		if cmd == "guess" || cmd == "g" {
+		if cmd == "guess" || cmd == "g" || cmd == "ответ" {
 			guess = strings.TrimSpace(raw[len(parts[0]):])
 		}
-		if guess == "" {
+		if strings.TrimSpace(guess) == "" {
 			return fmt.Errorf("type your guess")
 		}
 		normGuess := normalizeGuess(guess)
@@ -237,19 +309,22 @@ func (m *guessItMatch) HandleMove(playerID, move string) error {
 			if m.roundSkips == 0 {
 				m.score[m.describerID()]++
 			}
-			m.addLog(m.name(playerID) + " guessed: " + m.word.word)
+			m.addLog(m.tr(
+				m.name(playerID)+" угадал: "+m.word.word,
+				m.name(playerID)+" guessed: "+m.word.word))
 			if m.score[m.guesserID()] >= 5 {
 				m.over = true
 				m.winner = m.guesserID()
 				return nil
 			}
-			// swap roles
 			m.describer = 1 - m.describer
 			m.round++
 			m.pickWord()
 			return nil
 		}
-		m.addLog(m.name(playerID) + ": " + guess + " (wrong)")
+		m.addLog(m.tr(
+			m.name(playerID)+": "+guess+" (неверно)",
+			m.name(playerID)+": "+guess+" (wrong)"))
 		return nil
 	}
 
@@ -259,21 +334,21 @@ func (m *guessItMatch) HandleMove(playerID, move string) error {
 func (m *guessItMatch) View(playerID string, lang i18n.Lang) protocol.GameState {
 	board := []string{}
 	if lang == i18n.RU {
-		board = append(board, fmt.Sprintf("Раунд %d | Скипы: %d/2", m.round, m.skips))
+		board = append(board, fmt.Sprintf("Раунд %d | Пропуски: %d/2", m.round, m.skips))
 	} else {
 		board = append(board, fmt.Sprintf("Round %d | Skips: %d/2", m.round, m.skips))
 	}
 	for _, p := range m.players {
 		name := m.name(p)
-		role := "guesser"
+		role := "угадывает"
 		if p == m.describerID() {
-			role = "describer"
+			role = "объясняет"
 		}
-		if lang == i18n.RU {
-			if role == "describer" {
-				role = "объясняет"
+		if lang != i18n.RU {
+			if role == "объясняет" {
+				role = "describer"
 			} else {
-				role = "угадывает"
+				role = "guesser"
 			}
 		}
 		board = append(board, fmt.Sprintf("  %s (%s): %d", name, role, m.score[p]))
@@ -282,16 +357,17 @@ func (m *guessItMatch) View(playerID string, lang i18n.Lang) protocol.GameState 
 	if playerID == m.describerID() {
 		if lang == i18n.RU {
 			board = append(board, "Слово: "+m.word.word+" ("+m.word.cat+")")
-			board = append(board, "Запрещено: "+strings.Join(m.word.forbidden, ", "))
+			board = append(board, "Нельзя говорить: "+strings.Join(m.word.forbidden, ", "))
 		} else {
 			board = append(board, "Word: "+m.word.word+" ("+m.word.cat+")")
 			board = append(board, "Forbidden: "+strings.Join(m.word.forbidden, ", "))
 		}
 	} else {
+		n := utf8.RuneCountInString(m.word.word)
 		if lang == i18n.RU {
-			board = append(board, "Слово: "+strings.Repeat("*", utf8.RuneCountInString(m.word.word))+" ("+fmt.Sprintf("%d букв", utf8.RuneCountInString(m.word.word))+")")
+			board = append(board, "Слово: "+strings.Repeat("*", n)+" ("+fmt.Sprintf("%d букв", n)+")")
 		} else {
-			board = append(board, "Word: "+strings.Repeat("*", utf8.RuneCountInString(m.word.word))+" ("+fmt.Sprintf("%d letters", utf8.RuneCountInString(m.word.word))+")")
+			board = append(board, "Word: "+strings.Repeat("*", n)+" ("+fmt.Sprintf("%d letters", n)+")")
 		}
 	}
 	board = append(board, "")
@@ -316,13 +392,13 @@ func (m *guessItMatch) View(playerID string, lang i18n.Lang) protocol.GameState 
 		}
 	} else if playerID == m.describerID() {
 		if lang == i18n.RU {
-			status = "Вы объясняете. Напишите подсказку (или 'skip')."
+			status = "Вы объясняете: напишите подсказку (или 'пропуск')."
 		} else {
 			status = "You describe. Type a clue (or 'skip')."
 		}
 	} else {
 		if lang == i18n.RU {
-			status = "Вы угадываете. Напишите ответ."
+			status = "Вы угадываете: напишите слово."
 		} else {
 			status = "You guess. Type your answer."
 		}

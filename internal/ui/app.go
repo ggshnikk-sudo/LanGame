@@ -305,6 +305,7 @@ func (m *Model) toggleLang() {
 	} else {
 		m.lang = i18n.EN
 	}
+	m.reg.SetLang(m.lang)
 }
 
 func (m *Model) editSetting(item string, op int, r rune) {
@@ -423,6 +424,7 @@ func (m Model) updateHostSetup(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) startHost(port string) (tea.Model, tea.Cmd) {
+	m.reg.SetLang(m.lang)
 	srv := netx.NewServer(m.reg, m.lang)
 	addr, err := srv.Listen(":" + port)
 	if err != nil {
@@ -443,7 +445,7 @@ func (m Model) startHost(port string) (tea.Model, tea.Cmd) {
 	} else {
 		m.status = i18n.T(m.lang, i18n.HostStarted) + " " + addr
 	}
-	if err := client.Send(protocol.MsgHello, protocol.Hello{Name: m.name}); err != nil {
+	if err := client.Send(protocol.MsgHello, protocol.Hello{Name: m.name, Lang: string(m.lang)}); err != nil {
 		m.status = err.Error()
 	}
 	m.screen = screenLobbyHost
@@ -471,6 +473,7 @@ func (m Model) updateJoinSetup(key string) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.address = normalized
+		m.reg.SetLang(m.lang)
 		client, err := netx.Dial(normalized)
 		if err != nil {
 			m.status = normalized + ": " + err.Error()
@@ -478,7 +481,7 @@ func (m Model) updateJoinSetup(key string) (tea.Model, tea.Cmd) {
 		}
 		m.client = client
 		m.status = i18n.T(m.lang, i18n.Connecting)
-		if err := client.Send(protocol.MsgHello, protocol.Hello{Name: m.name}); err != nil {
+		if err := client.Send(protocol.MsgHello, protocol.Hello{Name: m.name, Lang: string(m.lang)}); err != nil {
 			m.status = err.Error()
 		}
 		m.screen = screenLobbyJoin

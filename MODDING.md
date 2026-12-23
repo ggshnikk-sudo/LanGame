@@ -120,6 +120,22 @@ Return a table with these fields:
 | `log` | array of strings | Recent actions/events. |
 | `active_id` | string | Current active player ID, or empty string. |
 
+## Language (`game.lang`, `m:set_lang(lang)`)
+
+Before `new_match` runs, `game.lang` is set to the host's locale (`"en"` or `"ru"`).
+A match table can also provide an optional `m:set_lang(lang)` method; the host calls it
+whenever the shared locale changes (for example, when a Russian-locale player joins).
+Use it to switch word banks or localized content:
+
+```lua
+function m:set_lang(lang)
+  self.lang = lang
+  if not self.over then pick_word(lang) end
+end
+```
+
+`m:view(player_id, lang)` always receives the viewing player's locale.
+
 ## Real-time games (`tick`)
 
 Turn-based games only need `handle_move` and `view`.

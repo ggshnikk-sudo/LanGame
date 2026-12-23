@@ -27,6 +27,7 @@ type ErrorKey string
 
 type Hello struct {
 	Name string `json:"name"`
+	Lang string `json:"lang,omitempty"`
 }
 
 type Welcome struct {
