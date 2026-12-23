@@ -472,7 +472,7 @@ func (m Model) updateJoinSetup(key string) (tea.Model, tea.Cmd) {
 		m.address = normalized
 		client, err := netx.Dial(normalized)
 		if err != nil {
-			m.status = err.Error()
+			m.status = normalized + ": " + err.Error()
 			return m, nil
 		}
 		m.client = client
