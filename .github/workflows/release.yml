@@ -79,9 +79,7 @@ jobs:
             dist/langame-windows-*.exe
 
   build-macos:
-    runs-on: macos-latest
-    timeout-minutes: 10
-    continue-on-error: true
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -127,7 +125,7 @@ jobs:
           path: dist/*.zip
 
   release:
-    needs: [build-linux, build-windows]
+    needs: [build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     steps:
